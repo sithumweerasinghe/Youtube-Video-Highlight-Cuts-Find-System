@@ -253,11 +253,12 @@ def enrich_timed_segments_for_captions(
     ]
 
     prompt = f"""
-You are a viral TikTok/Reels/Shorts on-screen subtitle editor fluent in both Sinhala (සිංහල) and English.
-Translate/rewrite each timed spoken segment below into crisp, natural on-screen captions (3-7 spoken words per segment, no hashtags like #viral, no emojis, no brackets).
-Keep the EXACT `idx`, `start`, and `end` timestamps.
-Context Hook (EN): {hook_context_en}
-Context Hook (SI): {hook_context_si}
+You are a professional bilingual (Sinhala සිංහල + English) subtitle translator and short-form caption editor.
+For EVERY segment below, translate and format the ACTUAL spoken words in `text` into clean, accurate on-screen subtitles:
+- `text_en`: clean, crisp English spoken words (fix minor ASR punctuation/casing, keep full spoken meaning; NO #hashtags, NO emojis, NO brackets).
+- `text_si`: accurate, natural spoken Sinhala (සිංහල) translation of that exact spoken segment (concise 4-9 words, NO #hashtags, NO emojis).
+Do NOT replace the spoken line with a generic video title or hook summary — keep the true spoken dialogue aligned to each `idx`, `start`, and `end`.
+Optional topic context: {hook_context_en} / {hook_context_si}
 
 Segments JSON:
 {json.dumps(compact, ensure_ascii=False)}

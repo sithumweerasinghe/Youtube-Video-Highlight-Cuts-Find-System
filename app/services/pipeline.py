@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from moviepy import VideoFileClip, concatenate_videoclips
+from moviepy import VideoFileClip, concatenate_videoclips, vfx
 
 from app import database as db
 from app.config import settings
@@ -193,13 +193,17 @@ def render_selected_clips_pipeline(
                 raw_path,
                 out_path,
                 hook_data=hook,
+                transcript_text=video.get("transcript_text") or "",
                 aspect_ratio=req.aspect_ratio.value,
                 crop_mode=req.crop_mode.value,
                 caption_language=req.caption_language.value,
                 caption_style=req.caption_style.value,
+                caption_scale=req.caption_scale,
+                caption_position=req.caption_position.value,
                 bounce_animation=req.bounce_animation,
                 show_hook_banner=req.show_hook_banner,
                 show_wow_badge=req.show_wow_badge,
+                transitions=req.transitions,
                 auto_cut_silence=req.auto_cut_silence,
                 scene_detect=req.scene_detect,
                 progress_cb=_clip_progress,
@@ -251,9 +255,13 @@ def merge_clips_highlight_reel(clip_ids: list[int], output_name: Optional[str] =
 
     loaded: list[VideoFileClip] = []
     try:
-        for p in valid_paths:
-            loaded.append(VideoFileClip(str(p)))
-        final_clip = concatenate_videoclips(loaded, method="compose")
+        for idx, p in enumerate(valid_paths):
+            vc = VideoFileClip(str(p))
+            fade_dur = min(0.4, max(0.15, (vc.duration or 2.0) * 0.12))
+            if idx > 0:
+                vc = vc.with_effects([vfx.CrossFadeIn(fade_dur)])
+            loaded.append(vc)
+        final_clip = concatenate_videoclips(loaded, method="compose", padding=-0.35)
         out_file = settings.outputs_dir / (output_name or f"highlight_reel_{uuid.uuid4().hex[:8]}.mp4")
         final_clip.write_videofile(
             str(out_file),

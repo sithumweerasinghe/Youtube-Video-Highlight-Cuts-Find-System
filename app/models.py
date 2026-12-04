@@ -16,6 +16,7 @@ class AspectRatio(str, Enum):
 
 
 class CropMode(str, Enum):
+    CINEMA_FIT = "cinema_fit"
     SMART_FACE = "smart_face"
     BLUR_FIT = "blur_fit"
     CENTER_CROP = "center_crop"
@@ -33,6 +34,12 @@ class CaptionStyle(str, Enum):
     NEON_PILL = "neon_pill"
     GOLD_CINEMA = "gold_cinema"
     MINIMAL = "minimal"
+
+
+class CaptionPosition(str, Enum):
+    BOTTOM = "bottom"
+    LOWER_THIRD = "lower_third"
+    CENTER = "center"
 
 
 class AnalyzeVideoRequest(BaseModel):
@@ -61,12 +68,15 @@ class RenderClipsRequest(BaseModel):
     video_id: int
     hook_ids: list[int] = Field(..., min_length=1, description="Database hook IDs to download & edit")
     aspect_ratio: AspectRatio = AspectRatio.PORTRAIT
-    crop_mode: CropMode = CropMode.SMART_FACE
+    crop_mode: CropMode = CropMode.CINEMA_FIT
     caption_language: CaptionLanguage = CaptionLanguage.BILINGUAL
     caption_style: CaptionStyle = CaptionStyle.BOUNCE_POP
+    caption_scale: float = Field(default=1.0, ge=0.65, le=1.6)
+    caption_position: CaptionPosition = CaptionPosition.BOTTOM
     bounce_animation: bool = True
     show_hook_banner: bool = True
     show_wow_badge: bool = True
+    transitions: bool = True
     auto_cut_silence: bool = True
     scene_detect: bool = True
     download_full_video: bool = Field(
@@ -74,6 +84,20 @@ class RenderClipsRequest(BaseModel):
         description="Default False: download ONLY selected clip sections via yt-dlp --download-sections",
     )
     quality_height: int = Field(default=1080, ge=360, le=2160)
+
+
+class PreviewFrameRequest(BaseModel):
+    video_id: int
+    hook_id: Optional[int] = None
+    aspect_ratio: AspectRatio = AspectRatio.PORTRAIT
+    crop_mode: CropMode = CropMode.CINEMA_FIT
+    caption_language: CaptionLanguage = CaptionLanguage.BILINGUAL
+    caption_style: CaptionStyle = CaptionStyle.BOUNCE_POP
+    caption_scale: float = Field(default=1.0, ge=0.65, le=1.6)
+    caption_position: CaptionPosition = CaptionPosition.BOTTOM
+    bounce_animation: bool = True
+    show_hook_banner: bool = True
+    show_wow_badge: bool = True
 
 
 class JobResponse(BaseModel):

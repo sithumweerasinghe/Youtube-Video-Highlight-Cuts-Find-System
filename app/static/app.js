@@ -2,8 +2,11 @@ const state = {
   currentVideo: null,
   selectedHookIds: new Set(),
   aspectRatio: "9:16",
+  cropMode: "cinema_fit",
   captionStyle: "bounce_pop",
+  captionScale: 1.0,
   pollTimers: {},
+  previewWordIdx: 1,
 };
 
 const el = (id) => document.getElementById(id);
@@ -32,6 +35,33 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function stripHashtags(str) {
+  return String(str ?? "").replace(/\s*#\S+/g, "").trim();
+}
+
+function parseTsToSeconds(ts) {
+  const parts = String(ts || "").trim().split(":").map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] || 0;
+}
+
+function sliceTranscriptExcerpt(transcriptText, startSec, endSec) {
+  if (!transcriptText) return "";
+  const lines = String(transcriptText).split(/\r?\n/);
+  const matched = [];
+  for (const line of lines) {
+    const m = line.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.+)$/);
+    if (!m) continue;
+    const sec = parseTsToSeconds(m[1]);
+    if (sec >= startSec - 2 && sec <= endSec + 2) {
+      matched.push(m[2].trim());
+    }
+  }
+  return matched.join(" ");
+}
+
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
@@ -43,6 +73,102 @@ async function apiFetch(url, options = {}) {
   }
   return data;
 }
+
+function getPrimarySelectedHook() {
+  const hooks = state.currentVideo?.hooks || [];
+  for (const h of hooks) {
+    if (state.selectedHookIds.has(Number(h.id))) return h;
+  }
+  return hooks[0] || null;
+}
+
+function updateLivePreview() {
+  const stage = el("livePreviewStage");
+  if (!stage) return;
+
+  const ratioClass = `ratio-${state.aspectRatio.replace(":", "-")}`;
+  const cropClass = `framing-${state.cropMode}`;
+  const styleClass = `style-${state.captionStyle}`;
+  const bounceOn = el("toggleBounce").checked;
+  const showHook = el("toggleHookBanner").checked;
+  const showBar = el("toggleWowBadge").checked;
+  const lang = el("captionLangSelect").value;
+  const pos = el("captionPosSelect").value;
+
+  stage.className = `preview-stage ${ratioClass} ${cropClass} ${styleClass} ${bounceOn ? "bounce-on" : ""}`;
+  stage.style.setProperty("--cap-scale", String(state.captionScale));
+
+  const thumb = state.currentVideo?.thumbnail_url || "";
+  if (thumb) {
+    el("previewBgImg").src = thumb;
+    el("previewFgImg").src = thumb;
+  }
+
+  const hook = getPrimarySelectedHook();
+  const banner = el("previewHookBanner");
+  banner.style.opacity = showHook ? "1" : "0";
+  banner.style.pointerEvents = showHook ? "auto" : "none";
+
+  if (hook) {
+    el("previewHookSi").textContent = stripHashtags(hook.hook_si || hook.hook_en || "");
+    el("previewHookEn").textContent = stripHashtags(hook.hook_en || "");
+    el("previewHookSi").style.display = lang === "english" ? "none" : "block";
+    el("previewHookEn").style.display = lang === "sinhala" ? "none" : "block";
+  }
+
+  const capBlock = el("previewCaptionBlock");
+  capBlock.className = `preview-caption-block pos-${pos}`;
+
+  const excerpt = hook
+    ? sliceTranscriptExcerpt(state.currentVideo?.transcript_text, Number(hook.start_seconds), Number(hook.end_seconds))
+    : "";
+  const enWordsSrc = stripHashtags(excerpt || hook?.summary_en || hook?.caption_en || "This actually works right now!");
+  const siWordsSrc = stripHashtags(hook?.summary_si || hook?.caption_si || "මෙය ඇත්තටම සුපිරිම කොටසක්!");
+
+  let primaryTxt = siWordsSrc;
+  let secondaryTxt = enWordsSrc;
+  if (lang === "sinhala") {
+    primaryTxt = siWordsSrc;
+    secondaryTxt = "";
+  } else if (lang === "english" || lang === "auto_whisper") {
+    primaryTxt = enWordsSrc;
+    secondaryTxt = "";
+  }
+
+  const pWords = primaryTxt.split(/\s+/).filter(Boolean).slice(0, 5);
+  const sShort = secondaryTxt.split(/\s+/).filter(Boolean).slice(0, 7).join(" ");
+  const activeIdx = state.previewWordIdx % Math.max(1, pWords.length);
+
+  el("previewPrimaryLine").innerHTML = pWords
+    .map((w, i) => `<span class="cap-w ${i === activeIdx ? "active" : ""}">${escapeHtml(w)}</span>`)
+    .join(" ");
+  el("previewSecondaryLine").textContent = sShort;
+  el("previewSecondaryLine").style.display = sShort ? "block" : "none";
+
+  el("previewProgressBar").style.display = showBar ? "block" : "none";
+
+  const cropNames = {
+    cinema_fit: "Cinema Fit",
+    blur_fit: "Edge Blur",
+    smart_face: "Face Track",
+    center_crop: "Center Crop",
+  };
+  const styleNames = {
+    bounce_pop: "Bounce Pop",
+    neon_pill: "Neon Pill",
+    gold_cinema: "Gold Cinema",
+    minimal: "Minimal",
+  };
+  el("previewLabelMeta").textContent = `${state.aspectRatio} • ${cropNames[state.cropMode] || state.cropMode} • ${styleNames[state.captionStyle] || state.captionStyle}`;
+}
+
+setInterval(() => {
+  state.previewWordIdx = (state.previewWordIdx + 1) % 5;
+  const words = document.querySelectorAll("#previewPrimaryLine .cap-w");
+  if (words.length) {
+    words.forEach((w, i) => w.classList.toggle("active", i === state.previewWordIdx % words.length));
+  }
+}, 550);
 
 async function loadHealth() {
   try {
@@ -64,7 +190,7 @@ async function loadHealth() {
         : `<span class="px-2.5 py-1 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30">Sinhala Basic Font</span>`
     );
     el("healthBadges").innerHTML = badges.join("");
-  } catch (err) {
+  } catch {
     el("healthBadges").innerHTML = `<span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300">API Error</span>`;
   }
 }
@@ -125,6 +251,7 @@ async function loadVideo(videoId) {
   renderHooksList();
   renderClipsGallery(video.clips || []);
   updateSelectionCount();
+  updateLivePreview();
 }
 
 function updateSelectionCount() {
@@ -134,6 +261,7 @@ function updateSelectionCount() {
 
 function renderHooksList() {
   const hooks = state.currentVideo?.hooks || [];
+  const fullTranscript = state.currentVideo?.transcript_text || "";
   el("hooksCountLabel").textContent = String(hooks.length);
   const container = el("hooksList");
   if (!hooks.length) {
@@ -150,6 +278,7 @@ function renderHooksList() {
         low: "bg-rose-500/15 text-rose-300 border-rose-500/30",
       };
       const confCls = confColors[h.confidence] || confColors.medium;
+      const excerpt = sliceTranscriptExcerpt(fullTranscript, Number(h.start_seconds), Number(h.end_seconds));
 
       return `
       <div class="hook-card rounded-2xl p-4 space-y-3 ${checked ? "selected" : ""}" data-hook-id="${h.id}">
@@ -170,7 +299,7 @@ function renderHooksList() {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-1">
             <p class="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">Hook (සිංහල + EN)</p>
             <p class="sinhala-text text-sm font-bold text-white">${escapeHtml(h.hook_si || "")}</p>
@@ -183,8 +312,15 @@ function renderHooksList() {
           </div>
         </div>
 
-        <div class="text-xs text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
-          <span class="sinhala-text text-slate-300">${escapeHtml(h.caption_si || h.summary_si || "")}</span>
+        <div class="rounded-xl bg-slate-900/55 border border-slate-800/80 p-3 text-xs space-y-1.5">
+          <p class="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold">Full Spoken Captions &amp; Summary</p>
+          <p class="sinhala-text text-slate-200">${escapeHtml(h.summary_si || h.caption_si || "")}</p>
+          <p class="text-slate-400">${escapeHtml(h.summary_en || h.caption_en || "")}</p>
+          ${
+            excerpt
+              ? `<p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70 italic">Transcript: "${escapeHtml(excerpt)}"</p>`
+              : ""
+          }
         </div>
       </div>`;
     })
@@ -197,6 +333,7 @@ function renderHooksList() {
       else state.selectedHookIds.delete(id);
       e.target.closest(".hook-card")?.classList.toggle("selected", e.target.checked);
       updateSelectionCount();
+      updateLivePreview();
       try {
         await apiFetch(`/api/hooks/${id}`, {
           method: "PATCH",
@@ -219,6 +356,7 @@ function renderHooksList() {
         if (idx >= 0 && res.hook) {
           state.currentVideo.hooks[idx] = res.hook;
           renderHooksList();
+          updateLivePreview();
         }
       } catch (err) {
         alert("Failed to update timestamp: " + err.message);
@@ -271,7 +409,7 @@ function renderClipsGallery(clips) {
             </div>
             <p class="sinhala-text text-slate-300 line-clamp-2">${escapeHtml(c.hook_si || c.hook_en || "")}</p>
             <p class="text-[11px] text-slate-500">
-              ${escapeHtml(c.caption_language)} • ${escapeHtml(c.caption_style)} • ${Number(c.duration_seconds || 0).toFixed(1)}s • ${formatBytes(c.file_size_bytes)}
+              ${escapeHtml(c.crop_mode)} • ${escapeHtml(c.caption_language)} • ${escapeHtml(c.caption_style)} • ${Number(c.duration_seconds || 0).toFixed(1)}s • ${formatBytes(c.file_size_bytes)}
             </p>
           </div>
           ${
@@ -369,6 +507,16 @@ document.querySelectorAll(".ratio-btn").forEach((btn) => {
     document.querySelectorAll(".ratio-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     state.aspectRatio = btn.dataset.ratio;
+    updateLivePreview();
+  });
+});
+
+document.querySelectorAll(".crop-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".crop-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.cropMode = btn.dataset.crop;
+    updateLivePreview();
   });
 });
 
@@ -377,7 +525,68 @@ document.querySelectorAll(".style-btn").forEach((btn) => {
     document.querySelectorAll(".style-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     state.captionStyle = btn.dataset.style;
+    updateLivePreview();
   });
+});
+
+function setCaptionScale(val) {
+  state.captionScale = Math.max(0.65, Math.min(1.6, Number(val) || 1.0));
+  el("captionScaleRange").value = state.captionScale.toFixed(2);
+  el("captionSizeVal").textContent = `${Math.round(state.captionScale * 100)}%`;
+  document.querySelectorAll(".size-preset-btn").forEach((b) => {
+    b.classList.toggle("active", Math.abs(Number(b.dataset.size) - state.captionScale) < 0.04);
+  });
+  updateLivePreview();
+}
+
+el("captionScaleRange").addEventListener("input", (e) => setCaptionScale(e.target.value));
+document.querySelectorAll(".size-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setCaptionScale(btn.dataset.size));
+});
+
+["captionLangSelect", "captionPosSelect", "toggleBounce", "toggleHookBanner", "toggleWowBadge"].forEach((id) => {
+  el(id).addEventListener("change", updateLivePreview);
+});
+
+el("renderRealPreviewBtn").addEventListener("click", async () => {
+  if (!state.currentVideo) return;
+  const btn = el("renderRealPreviewBtn");
+  btn.disabled = true;
+  btn.textContent = "Rendering PNG...";
+  try {
+    const hook = getPrimarySelectedHook();
+    const res = await fetch("/api/preview-frame", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        video_id: Number(state.currentVideo.id),
+        hook_id: hook ? Number(hook.id) : null,
+        aspect_ratio: state.aspectRatio,
+        crop_mode: state.cropMode,
+        caption_language: el("captionLangSelect").value,
+        caption_style: state.captionStyle,
+        caption_scale: state.captionScale,
+        caption_position: el("captionPosSelect").value,
+        bounce_animation: el("toggleBounce").checked,
+        show_hook_banner: el("toggleHookBanner").checked,
+        show_wow_badge: el("toggleWowBadge").checked,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const imgUrl = URL.createObjectURL(blob);
+    el("realPreviewImg").src = imgUrl;
+    el("realPreviewBox").classList.remove("hidden");
+  } catch (err) {
+    alert("Could not render real frame preview: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Render Exact PNG Frame";
+  }
+});
+
+el("closeRealPreviewBtn").addEventListener("click", () => {
+  el("realPreviewBox").classList.add("hidden");
 });
 
 el("selectTop3Btn").addEventListener("click", () => {
@@ -386,6 +595,7 @@ el("selectTop3Btn").addEventListener("click", () => {
   (state.currentVideo.hooks || []).slice(0, 3).forEach((h) => state.selectedHookIds.add(Number(h.id)));
   renderHooksList();
   updateSelectionCount();
+  updateLivePreview();
 });
 
 el("selectAllBtn").addEventListener("click", () => {
@@ -393,12 +603,14 @@ el("selectAllBtn").addEventListener("click", () => {
   (state.currentVideo.hooks || []).forEach((h) => state.selectedHookIds.add(Number(h.id)));
   renderHooksList();
   updateSelectionCount();
+  updateLivePreview();
 });
 
 el("clearSelectBtn").addEventListener("click", () => {
   state.selectedHookIds.clear();
   renderHooksList();
   updateSelectionCount();
+  updateLivePreview();
 });
 
 el("renderBtn").addEventListener("click", async () => {
@@ -418,12 +630,15 @@ el("renderBtn").addEventListener("click", async () => {
         video_id: Number(state.currentVideo.id),
         hook_ids: Array.from(state.selectedHookIds),
         aspect_ratio: state.aspectRatio,
-        crop_mode: el("cropModeSelect").value,
+        crop_mode: state.cropMode,
         caption_language: el("captionLangSelect").value,
         caption_style: state.captionStyle,
+        caption_scale: state.captionScale,
+        caption_position: el("captionPosSelect").value,
         bounce_animation: el("toggleBounce").checked,
         show_hook_banner: el("toggleHookBanner").checked,
         show_wow_badge: el("toggleWowBadge").checked,
+        transitions: el("toggleTransitions").checked,
         auto_cut_silence: el("toggleAutoCut").checked,
         scene_detect: el("toggleSceneDetect").checked,
         download_full_video: !el("togglePartialOnly").checked,
@@ -461,20 +676,20 @@ el("mergeReelBtn").addEventListener("click", async () => {
   const clipIds = JSON.parse(el("mergeReelBtn").dataset.clipIds || "[]");
   if (clipIds.length < 2) return;
   el("mergeReelBtn").disabled = true;
-  el("mergeReelBtn").textContent = "Combining clips with MoviePy...";
+  el("mergeReelBtn").textContent = "Combining with MoviePy crossfade...";
   try {
     const res = await apiFetch("/api/clips/merge", {
       method: "POST",
       body: JSON.stringify({ clip_ids: clipIds }),
     });
     el("mergedReelBanner").classList.remove("hidden");
-    el("mergedReelInfo").textContent = `${res.clip_count} clips merged (${formatBytes(res.file_size_bytes)})`;
+    el("mergedReelInfo").textContent = `${res.clip_count} clips merged with smooth transitions (${formatBytes(res.file_size_bytes)})`;
     el("mergedReelDownload").href = `/api/outputs/${encodeURIComponent(res.filename)}`;
   } catch (err) {
     alert("Could not merge reel: " + err.message);
   } finally {
     el("mergeReelBtn").disabled = false;
-    el("mergeReelBtn").textContent = "Combine All Completed Clips into 1 Highlight Reel";
+    el("mergeReelBtn").textContent = "Combine All Completed Clips into 1 Highlight Reel (Smooth Crossfade)";
   }
 });
 

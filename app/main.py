@@ -18,13 +18,14 @@ from pydantic import BaseModel, Field
 
 from app import database as db
 from app.config import settings
-from app.models import AnalyzeVideoRequest, RenderClipsRequest, UpdateHookRequest
+from app.models import AnalyzeVideoRequest, PreviewFrameRequest, RenderClipsRequest, UpdateHookRequest
 from app.services.caption_renderer import is_raqm_enabled
 from app.services.pipeline import (
     analyze_youtube_video_pipeline,
     merge_clips_highlight_reel,
     render_selected_clips_pipeline,
 )
+from app.services.video_editor import generate_live_preview_png
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 logger = logging.getLogger("video_autocut")
@@ -240,6 +241,67 @@ def start_render_clips(req: RenderClipsRequest) -> dict[str, Any]:
 
     threading.Thread(target=_run, daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
+
+@app.post("/api/preview-frame")
+def render_preview_frame_endpoint(req: PreviewFrameRequest) -> FileResponse:
+    """Render an instant WYSIWYG PNG frame using the real framing and Sinhala caption engines."""
+    import cv2
+    import numpy as np
+    import requests
+
+    video = db.get_video(req.video_id)
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+
+    hooks = video.get("hooks") or []
+    hook_data: dict[str, Any] = {}
+    if req.hook_id:
+        hook_data = next((h for h in hooks if int(h["id"]) == int(req.hook_id)), {})
+    if not hook_data and hooks:
+        hook_data = hooks[0]
+
+    # Use a real video frame from a downloaded clip if available, otherwise fetch YouTube thumbnail
+    frame_bgr = None
+    for c in video.get("clips") or []:
+        raw_p = Path(c.get("raw_clip_path") or "")
+        if raw_p.exists():
+            cap = cv2.VideoCapture(str(raw_p))
+            cap.set(cv2.CAP_PROP_POS_MSEC, 1500)
+            ok, frm = cap.read()
+            cap.release()
+            if ok and frm is not None:
+                frame_bgr = frm
+                break
+
+    if frame_bgr is None and video.get("thumbnail_url"):
+        try:
+            r = requests.get(video["thumbnail_url"], timeout=6)
+            if r.ok:
+                arr = np.frombuffer(r.content, dtype=np.uint8)
+                frame_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        except Exception:
+            frame_bgr = None
+
+    if frame_bgr is None:
+        frame_bgr = np.full((720, 1280, 3), (24, 32, 52), dtype=np.uint8)
+
+    preview_path = settings.temp_dir / f"preview_{req.video_id}_{uuid.uuid4().hex[:8]}.png"
+    generate_live_preview_png(
+        frame_bgr,
+        preview_path,
+        hook_data=hook_data,
+        aspect_ratio=req.aspect_ratio.value,
+        crop_mode=req.crop_mode.value,
+        caption_language=req.caption_language.value,
+        caption_style=req.caption_style.value,
+        caption_scale=req.caption_scale,
+        caption_position=req.caption_position.value,
+        bounce_animation=req.bounce_animation,
+        show_hook_banner=req.show_hook_banner,
+        show_wow_badge=req.show_wow_badge,
+    )
+    return FileResponse(path=str(preview_path), media_type="image/png")
 
 
 @app.post("/api/clips/merge")

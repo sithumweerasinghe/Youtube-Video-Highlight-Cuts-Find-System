@@ -7,7 +7,7 @@ import json
 import uuid
 
 from app import database as db
-from app.models import AspectRatio, CaptionLanguage, CaptionStyle, CropMode, RenderClipsRequest
+from app.models import AspectRatio, CaptionLanguage, CaptionPosition, CaptionStyle, CropMode, RenderClipsRequest
 from app.services.pipeline import analyze_youtube_video_pipeline, render_selected_clips_pipeline
 
 
@@ -33,7 +33,7 @@ def main() -> None:
     parser.add_argument(
         "--crop-mode",
         choices=[c.value for c in CropMode],
-        default="smart_face",
+        default="cinema_fit",
         help="Framing mode for portrait/square output",
     )
     parser.add_argument(
@@ -48,8 +48,16 @@ def main() -> None:
         default="bounce_pop",
         help="Caption visual design",
     )
+    parser.add_argument("--caption-scale", type=float, default=1.0, help="Caption font scale (0.65 - 1.6)")
+    parser.add_argument(
+        "--caption-position",
+        choices=[p.value for p in CaptionPosition],
+        default="bottom",
+        help="Caption vertical position",
+    )
     parser.add_argument("--no-bounce", action="store_true", help="Disable bounce animation")
     parser.add_argument("--no-hook-banner", action="store_true", help="Disable top hook card")
+    parser.add_argument("--no-transitions", action="store_true", help="Disable smooth intro/scene/outro transitions")
     parser.add_argument("--no-autocut", action="store_true", help="Disable auto-editor silence trimming")
     parser.add_argument("--full-download", action="store_true", help="Download full video instead of clip sections")
 
@@ -85,8 +93,11 @@ def main() -> None:
         crop_mode=CropMode(args.crop_mode),
         caption_language=CaptionLanguage(args.caption_lang),
         caption_style=CaptionStyle(args.caption_style),
+        caption_scale=args.caption_scale,
+        caption_position=CaptionPosition(args.caption_position),
         bounce_animation=not args.no_bounce,
         show_hook_banner=not args.no_hook_banner,
+        transitions=not args.no_transitions,
         auto_cut_silence=not args.no_autocut,
         download_full_video=args.full_download,
     )

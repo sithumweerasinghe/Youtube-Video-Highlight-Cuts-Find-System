@@ -18,7 +18,8 @@ body {
 }
 
 .ratio-btn,
-.style-btn {
+.style-btn,
+.crop-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -33,7 +34,8 @@ body {
 }
 
 .ratio-btn:hover,
-.style-btn:hover {
+.style-btn:hover,
+.crop-btn:hover {
   border-color: rgba(251, 191, 36, 0.55);
   background: rgba(30, 41, 59, 0.85);
 }
@@ -44,10 +46,33 @@ body {
   box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
 }
 
+.crop-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
 .style-btn.active {
   border-color: #10b981;
   background: rgba(16, 185, 129, 0.14);
   box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+}
+
+.size-preset-btn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #334155;
+  transition: all 0.14s ease;
+}
+
+.size-preset-btn.active {
+  background: #f59e0b;
+  color: #020617;
+  border-color: #fbbf24;
 }
 
 .ratio-box {
@@ -60,6 +85,45 @@ body {
   border-color: #fbbf24;
 }
 
+.crop-icon {
+  display: inline-block;
+  width: 20px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1.5px solid #94a3b8;
+  position: relative;
+}
+
+.crop-icon-cinema::after {
+  content: "";
+  position: absolute;
+  inset: 6px 2px;
+  background: #34d399;
+  border-radius: 2px;
+}
+
+.crop-icon-blur::after {
+  content: "";
+  position: absolute;
+  inset: 7px 0;
+  background: #38bdf8;
+}
+
+.crop-icon-face::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px dashed #fbbf24;
+  border-radius: 2px;
+}
+
+.crop-icon-center::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: rgba(203, 213, 225, 0.35);
+}
+
 .hook-card {
   background: rgba(15, 23, 42, 0.75);
   border: 1px solid rgba(51, 65, 85, 0.75);
@@ -69,4 +133,221 @@ body {
 .hook-card.selected {
   border-color: rgba(245, 158, 11, 0.85);
   background: rgba(30, 41, 59, 0.68);
+}
+
+/* LIVE INTERACTIVE PREVIEW STAGE */
+.preview-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(71, 85, 105, 0.85);
+  background: #020617;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  transition: all 0.22s ease;
+  --cap-scale: 1;
+}
+
+.preview-stage.ratio-9-16 {
+  width: 225px;
+  height: 400px;
+}
+
+.preview-stage.ratio-16-9,
+.preview-stage.ratio-original {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 16 / 9;
+}
+
+.preview-stage.ratio-1-1 {
+  width: 300px;
+  height: 300px;
+}
+
+.preview-bg-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(18px) brightness(0.38);
+  transform: scale(1.12);
+}
+
+.preview-fg-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.2s ease;
+}
+
+.preview-fg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: all 0.2s ease;
+}
+
+.preview-stage.framing-cinema_fit.ratio-9-16 .preview-fg-wrap {
+  padding: 10px;
+  transform: translateY(-6px);
+}
+
+.preview-stage.framing-cinema_fit.ratio-9-16 .preview-fg-img,
+.preview-stage.framing-cinema_fit.ratio-1-1 .preview-fg-img {
+  height: auto;
+  max-height: 54%;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+.preview-stage.framing-blur_fit .preview-fg-img {
+  object-fit: contain;
+}
+
+.preview-stage.framing-smart_face .preview-fg-img,
+.preview-stage.framing-center_crop .preview-fg-img {
+  object-fit: cover;
+}
+
+.preview-hook-banner {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  background: rgba(11, 15, 28, 0.88);
+  border: 1.5px solid rgba(251, 191, 36, 0.9);
+  border-radius: 12px;
+  padding: 7px 10px;
+  text-align: center;
+  z-index: 3;
+  transition: opacity 0.2s ease;
+}
+
+.preview-hook-pill {
+  display: inline-block;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.preview-hook-si {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 3px;
+  line-height: 1.25;
+}
+
+.preview-hook-en {
+  color: #bae6fd;
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.preview-caption-block {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  text-align: center;
+  z-index: 4;
+  padding: 6px 8px;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+}
+
+.preview-caption-block.pos-bottom {
+  bottom: 18px;
+}
+
+.preview-caption-block.pos-lower_third {
+  bottom: 58px;
+}
+
+.preview-caption-block.pos-center {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.preview-primary-line {
+  font-weight: 800;
+  font-size: calc(13px * var(--cap-scale));
+  line-height: 1.35;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
+}
+
+.preview-secondary-line {
+  font-size: calc(9.5px * var(--cap-scale));
+  color: #e2e8f0;
+  margin-top: 2px;
+  text-shadow: 0 1px 4px #000;
+}
+
+.cap-w {
+  display: inline-block;
+  margin: 0 2px;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.preview-stage.bounce-on .cap-w.active {
+  transform: scale(1.14) translateY(-2px);
+}
+
+/* Preview Styles */
+.preview-stage.style-bounce_pop .cap-w.active {
+  color: #ffe600;
+}
+
+.preview-stage.style-neon_pill .preview-caption-block {
+  background: rgba(10, 14, 30, 0.86);
+  border: 1.5px solid rgba(34, 211, 238, 0.85);
+}
+.preview-stage.style-neon_pill .cap-w.active {
+  background: #f43f5e;
+  color: #ffffff;
+  padding: 0 5px;
+  border-radius: 6px;
+}
+
+.preview-stage.style-gold_cinema .preview-caption-block {
+  background: rgba(12, 9, 5, 0.78);
+  border: 1px solid rgba(255, 212, 102, 0.75);
+}
+.preview-stage.style-gold_cinema .cap-w.active {
+  color: #ffd466;
+}
+
+.preview-stage.style-minimal .preview-caption-block {
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.preview-stage.style-minimal .cap-w.active {
+  color: #7dd3fc;
+}
+
+.preview-progress-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  z-index: 5;
+}
+
+.preview-progress-fill {
+  width: 44%;
+  height: 100%;
+  background: #ffcd00;
 }
