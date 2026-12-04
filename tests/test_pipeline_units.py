@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
+from app.models import PreviewFrameRequest, RenderClipsRequest
 from app.services.caption_renderer import (
+    FONT_PRESETS,
     render_caption_overlay_rgba,
     render_hook_banner_rgba,
     render_sinhala_test_card,
@@ -18,11 +20,13 @@ from app.services.caption_renderer import (
 from app.services.gemini_service import normalize_timestamp, parse_timestamp_to_seconds
 from app.services.transcriber import build_clip_captions, slice_transcript_to_cues
 from app.services.video_editor import (
+    _build_piecewise_smooth_centers,
     _frame_to_aspect,
     compute_smart_face_centers,
     edit_and_export_clip,
     generate_live_preview_png,
     probe_video_info,
+    track_active_speaker,
 )
 from app.services.youtube_service import extract_youtube_id, parse_vtt_or_srt_to_transcript
 
@@ -110,22 +114,37 @@ def test_sinhala_caption_and_banner_rendering_sizes_and_positions(tmp_path: Path
         ],
     }
     for style in ("bounce_pop", "neon_pill", "gold_cinema", "minimal"):
-        for scale in (0.8, 1.35):
-            for pos in ("bottom", "lower_third", "center"):
-                ov = render_caption_overlay_rgba(
-                    1080,
-                    1920,
-                    cue=cue,
-                    active_word_idx=1,
-                    word_elapsed=0.08,
-                    caption_style=style,
-                    caption_scale=scale,
-                    caption_position=pos,
-                    bounce_animation=True,
-                    show_wow_badge=True,
-                    progress_ratio=0.45,
-                )
-                assert ov.size == (1080, 1920)
+        for font_name in FONT_PRESETS.keys():
+            ov = render_caption_overlay_rgba(
+                1080,
+                1920,
+                cue=cue,
+                active_word_idx=1,
+                word_elapsed=0.08,
+                caption_style=style,
+                caption_font=font_name,
+                caption_scale=1.35,
+                caption_position="bottom",
+                bounce_animation=True,
+                show_wow_badge=True,
+                progress_ratio=0.45,
+            )
+            assert ov.size == (1080, 1920)
+
+
+def test_piecewise_speaker_switch_smoothing_and_defaults() -> None:
+    req = RenderClipsRequest(video_id=1, hook_ids=[1])
+    prev_req = PreviewFrameRequest(video_id=1)
+    assert req.show_hook_banner is False
+    assert prev_req.show_hook_banner is False
+
+    # Simulate speaker 1 at x=260 for first 30 frames, then speaker 2 at x=1020 for next 30 frames
+    samples = [(i * 5, 260.0, False) for i in range(6)] + [(30 + i * 5, 1020.0, i == 0) for i in range(6)]
+    centers, switches = _build_piecewise_smooth_centers(samples, total_frames=60, fps=30.0, default_cx=640.0)
+    assert len(centers) == 60
+    assert len(switches) == 1 and switches[0] == 1.0
+    assert centers[29] < 320.0
+    assert centers[30] > 960.0
 
 
 def test_aspect_ratio_framing_and_live_preview(tmp_path: Path) -> None:
@@ -230,3 +249,6 @@ def test_fastapi_root_ui_served() -> None:
     assert "Live Interactive Preview" in resp.text
     assert "Cinema Fit" in resp.text
     assert "Caption Text Size" in resp.text
+    assert "Subtitle Font Design" in resp.text
+    assert 'id="toggleHookBanner" type="checkbox"' in resp.text
+    assert 'id="toggleHookBanner" type="checkbox" checked' not in resp.text

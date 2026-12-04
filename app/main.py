@@ -155,6 +155,14 @@ def get_video_details(video_id: int) -> dict[str, Any]:
     return video
 
 
+@app.delete("/api/videos/{video_id}")
+def delete_video_endpoint(video_id: int) -> dict[str, Any]:
+    deleted = db.delete_video(video_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Video not found")
+    return {"deleted": True, "video_id": video_id}
+
+
 @app.get("/api/videos/{video_id}/hooks-json")
 def download_hooks_json(video_id: int) -> FileResponse:
     video = db.get_video(video_id)
@@ -295,6 +303,7 @@ def render_preview_frame_endpoint(req: PreviewFrameRequest) -> FileResponse:
         crop_mode=req.crop_mode.value,
         caption_language=req.caption_language.value,
         caption_style=req.caption_style.value,
+        caption_font=req.caption_font.value,
         caption_scale=req.caption_scale,
         caption_position=req.caption_position.value,
         bounce_animation=req.bounce_animation,

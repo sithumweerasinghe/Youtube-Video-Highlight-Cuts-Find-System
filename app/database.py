@@ -127,8 +127,9 @@ def init_db() -> None:
                     crop_mode VARCHAR(32) NOT NULL DEFAULT 'smart_face',
                     caption_language VARCHAR(32) NOT NULL DEFAULT 'bilingual',
                     caption_style VARCHAR(32) NOT NULL DEFAULT 'bounce_pop',
+                    caption_font VARCHAR(32) NOT NULL DEFAULT 'modern_sans',
                     bounce_animation TINYINT(1) NOT NULL DEFAULT 1,
-                    show_hook_banner TINYINT(1) NOT NULL DEFAULT 1,
+                    show_hook_banner TINYINT(1) NOT NULL DEFAULT 0,
                     auto_cut_silence TINYINT(1) NOT NULL DEFAULT 1,
                     scene_detect TINYINT(1) NOT NULL DEFAULT 1,
                     raw_clip_path VARCHAR(512) DEFAULT '',
@@ -172,6 +173,14 @@ def init_db() -> None:
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """
             )
+
+            # Safe lightweight migration for existing tables
+            cur.execute("SHOW COLUMNS FROM rendered_clips LIKE 'caption_font'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE rendered_clips "
+                    "ADD COLUMN caption_font VARCHAR(32) NOT NULL DEFAULT 'modern_sans' AFTER caption_style"
+                )
 
 
 def _parse_ts(time_str: str) -> int:
@@ -343,6 +352,14 @@ def list_videos(limit: int = 30) -> list[dict[str, Any]]:
             return list(cur.fetchall())
 
 
+def delete_video(video_id: int) -> bool:
+    """Delete a video and cascading hooks/rendered_clips from MySQL."""
+    with get_connection(use_database=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM videos WHERE id = %s", (video_id,))
+            return cur.rowcount > 0
+
+
 def get_hooks_by_ids(hook_ids: list[int]) -> list[dict[str, Any]]:
     if not hook_ids:
         return []
@@ -464,6 +481,7 @@ def create_rendered_clip(
     crop_mode: str,
     caption_language: str,
     caption_style: str,
+    caption_font: str = "modern_sans",
     bounce_animation: bool,
     show_hook_banner: bool,
     auto_cut_silence: bool,
@@ -476,11 +494,11 @@ def create_rendered_clip(
                 """
                 INSERT INTO rendered_clips (
                     video_id, hook_id, job_id, aspect_ratio, crop_mode,
-                    caption_language, caption_style, bounce_animation,
+                    caption_language, caption_style, caption_font, bounce_animation,
                     show_hook_banner, auto_cut_silence, scene_detect,
                     status, progress, status_message, settings_json
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued', 0, 'Queued', %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued', 0, 'Queued', %s)
                 """,
                 (
                     video_id,
@@ -490,6 +508,7 @@ def create_rendered_clip(
                     crop_mode,
                     caption_language,
                     caption_style,
+                    caption_font,
                     1 if bounce_animation else 0,
                     1 if show_hook_banner else 0,
                     1 if auto_cut_silence else 0,

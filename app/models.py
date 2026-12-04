@@ -36,6 +36,14 @@ class CaptionStyle(str, Enum):
     MINIMAL = "minimal"
 
 
+class CaptionFont(str, Enum):
+    MODERN_SANS = "modern_sans"
+    VIRAL_DISPLAY = "viral_display"
+    EDITORIAL_SERIF = "editorial_serif"
+    ROUNDED_CLEAN = "rounded_clean"
+    CINEMA_SERIF = "cinema_serif"
+
+
 class CaptionPosition(str, Enum):
     BOTTOM = "bottom"
     LOWER_THIRD = "lower_third"
@@ -71,10 +79,11 @@ class RenderClipsRequest(BaseModel):
     crop_mode: CropMode = CropMode.CINEMA_FIT
     caption_language: CaptionLanguage = CaptionLanguage.BILINGUAL
     caption_style: CaptionStyle = CaptionStyle.BOUNCE_POP
-    caption_scale: float = Field(default=1.0, ge=0.65, le=1.6)
+    caption_font: CaptionFont = CaptionFont.MODERN_SANS
+    caption_scale: float = Field(default=1.0, ge=0.55, le=2.0)
     caption_position: CaptionPosition = CaptionPosition.BOTTOM
     bounce_animation: bool = True
-    show_hook_banner: bool = True
+    show_hook_banner: bool = False
     show_wow_badge: bool = True
     transitions: bool = True
     auto_cut_silence: bool = True
@@ -93,10 +102,11 @@ class PreviewFrameRequest(BaseModel):
     crop_mode: CropMode = CropMode.CINEMA_FIT
     caption_language: CaptionLanguage = CaptionLanguage.BILINGUAL
     caption_style: CaptionStyle = CaptionStyle.BOUNCE_POP
-    caption_scale: float = Field(default=1.0, ge=0.65, le=1.6)
+    caption_font: CaptionFont = CaptionFont.MODERN_SANS
+    caption_scale: float = Field(default=1.0, ge=0.55, le=2.0)
     caption_position: CaptionPosition = CaptionPosition.BOTTOM
     bounce_animation: bool = True
-    show_hook_banner: bool = True
+    show_hook_banner: bool = False
     show_wow_badge: bool = True
 
 

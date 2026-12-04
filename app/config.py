@@ -31,6 +31,7 @@ class Settings:
     downloads_dir: Path
     temp_dir: Path
     outputs_dir: Path
+    fonts_dir: Path
     whisper_model_size: str
     ffmpeg_bin: str
     ffprobe_bin: str
@@ -58,8 +59,9 @@ def load_settings() -> Settings:
     downloads_dir = data_dir / "downloads"
     temp_dir = data_dir / "temp"
     outputs_dir = data_dir / "outputs"
+    fonts_dir = data_dir / "fonts"
 
-    for folder in (data_dir, hooks_dir, downloads_dir, temp_dir, outputs_dir):
+    for folder in (data_dir, hooks_dir, downloads_dir, temp_dir, outputs_dir, fonts_dir):
         folder.mkdir(parents=True, exist_ok=True)
 
     ffmpeg_bin = shutil.which("ffmpeg") or _resolve_existing_path(
@@ -110,6 +112,7 @@ def load_settings() -> Settings:
         downloads_dir=downloads_dir,
         temp_dir=temp_dir,
         outputs_dir=outputs_dir,
+        fonts_dir=fonts_dir,
         whisper_model_size=os.getenv("WHISPER_MODEL_SIZE", "base").strip() or "base",
         ffmpeg_bin=ffmpeg_bin,
         ffprobe_bin=ffprobe_bin,

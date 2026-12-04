@@ -1,8 +1,8 @@
 body {
   font-family: 'Inter', 'Noto Sans Sinhala', -apple-system, BlinkMacSystemFont, sans-serif;
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(245, 158, 11, 0.08), transparent 36%),
-    radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.07), transparent 40%);
+    radial-gradient(circle at 15% 8%, rgba(245, 158, 11, 0.09), transparent 36%),
+    radial-gradient(circle at 85% 15%, rgba(16, 185, 129, 0.08), transparent 38%);
 }
 
 .sinhala-text {
@@ -12,50 +12,180 @@ body {
 
 .glass-card {
   background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(51, 65, 85, 0.65);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 18px 45px rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(51, 65, 85, 0.6);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.5);
 }
 
+/* Stepper & Sub-Tabs */
+.step-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  transition: all 0.16s ease;
+}
+
+.step-tab:hover {
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.7);
+}
+
+.step-tab.active {
+  background: rgba(30, 41, 59, 0.95);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45);
+}
+
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(51, 65, 85, 0.8);
+  color: #cbd5e1;
+}
+
+.step-tab.active .step-num {
+  background: #f59e0b;
+  color: #020617;
+}
+
+.tab-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(51, 65, 85, 0.7);
+  color: #cbd5e1;
+}
+
+.studio-subtab {
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  transition: all 0.15s ease;
+}
+
+.studio-subtab:hover {
+  color: #f1f5f9;
+}
+
+.studio-subtab.active {
+  background: rgba(30, 41, 59, 0.95);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.3);
+}
+
+.filter-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  color: #94a3b8;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+
+.filter-pill.active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fcd34d;
+}
+
+.preview-mode-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: #94a3b8;
+  transition: all 0.14s ease;
+}
+
+.preview-mode-btn.active {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.switch-row:hover {
+  border-color: rgba(100, 116, 139, 0.85);
+}
+
+/* Option Cards */
 .ratio-btn,
 .style-btn,
-.crop-btn {
+.crop-btn,
+.font-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
   padding: 10px 8px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(51, 65, 85, 0.8);
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(51, 65, 85, 0.75);
   transition: all 0.16s ease;
   cursor: pointer;
 }
 
 .ratio-btn:hover,
 .style-btn:hover,
-.crop-btn:hover {
+.crop-btn:hover,
+.font-btn:hover {
   border-color: rgba(251, 191, 36, 0.55);
-  background: rgba(30, 41, 59, 0.85);
+  background: rgba(30, 41, 59, 0.7);
 }
+
+.font-btn.active {
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.14);
+  box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.45);
+}
+
+.font-preview-modern { font-family: 'Noto Sans Sinhala', 'Inter', sans-serif; }
+.font-preview-viral { font-family: 'Gemunu Libre', 'Noto Sans Sinhala', sans-serif; letter-spacing: 0.02em; }
+.font-preview-editorial { font-family: 'Abhaya Libre', 'Noto Serif Sinhala', serif; }
+.font-preview-rounded { font-family: 'Yaldevi', 'Noto Sans Sinhala', sans-serif; }
+.font-preview-cinema { font-family: 'Noto Serif Sinhala', Georgia, serif; }
 
 .ratio-btn.active {
   border-color: #f59e0b;
   background: rgba(245, 158, 11, 0.14);
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4);
 }
 
 .crop-btn.active {
   border-color: #38bdf8;
   background: rgba(56, 189, 248, 0.14);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
 }
 
 .style-btn.active {
   border-color: #10b981;
   background: rgba(16, 185, 129, 0.14);
-  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.4);
 }
 
 .size-preset-btn {
@@ -125,14 +255,15 @@ body {
 }
 
 .hook-card {
-  background: rgba(15, 23, 42, 0.75);
-  border: 1px solid rgba(51, 65, 85, 0.75);
-  transition: border-color 0.18s ease, transform 0.15s ease;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .hook-card.selected {
   border-color: rgba(245, 158, 11, 0.85);
-  background: rgba(30, 41, 59, 0.68);
+  background: rgba(30, 41, 59, 0.65);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
 }
 
 /* LIVE INTERACTIVE PREVIEW STAGE */
@@ -142,7 +273,7 @@ body {
   border-radius: 18px;
   border: 1px solid rgba(71, 85, 105, 0.85);
   background: #020617;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.7);
   transition: all 0.22s ease;
   --cap-scale: 1;
 }
@@ -170,7 +301,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: blur(18px) brightness(0.38);
+  filter: blur(18px) brightness(0.36);
   transform: scale(1.12);
 }
 
@@ -180,7 +311,6 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
   transition: all 0.2s ease;
 }
 
@@ -281,18 +411,29 @@ body {
 
 .preview-primary-line {
   font-weight: 800;
-  font-size: calc(13px * var(--cap-scale));
-  line-height: 1.35;
+  font-size: calc(12.5px * var(--cap-scale));
+  line-height: 1.32;
   color: #fff;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
 }
 
 .preview-secondary-line {
-  font-size: calc(9.5px * var(--cap-scale));
+  font-size: calc(8.8px * var(--cap-scale));
   color: #e2e8f0;
   margin-top: 2px;
   text-shadow: 0 1px 4px #000;
 }
+
+.preview-stage.font-modern_sans .preview-primary-line,
+.preview-stage.font-modern_sans .preview-secondary-line { font-family: 'Noto Sans Sinhala', 'Inter', sans-serif; }
+.preview-stage.font-viral_display .preview-primary-line,
+.preview-stage.font-viral_display .preview-secondary-line { font-family: 'Gemunu Libre', 'Noto Sans Sinhala', sans-serif; }
+.preview-stage.font-editorial_serif .preview-primary-line,
+.preview-stage.font-editorial_serif .preview-secondary-line { font-family: 'Abhaya Libre', 'Noto Serif Sinhala', serif; }
+.preview-stage.font-rounded_clean .preview-primary-line,
+.preview-stage.font-rounded_clean .preview-secondary-line { font-family: 'Yaldevi', 'Noto Sans Sinhala', sans-serif; }
+.preview-stage.font-cinema_serif .preview-primary-line,
+.preview-stage.font-cinema_serif .preview-secondary-line { font-family: 'Noto Serif Sinhala', Georgia, serif; }
 
 .cap-w {
   display: inline-block;
@@ -304,7 +445,6 @@ body {
   transform: scale(1.14) translateY(-2px);
 }
 
-/* Preview Styles */
 .preview-stage.style-bounce_pop .cap-w.active {
   color: #ffe600;
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont, features
@@ -12,6 +13,15 @@ from app.config import settings
 
 _RAQM_AVAILABLE = features.check("raqm")
 _EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F]")
+
+# Maps user-selectable caption_font preset -> (font filename in data/fonts, variable weight bold, variable weight regular)
+FONT_PRESETS: dict[str, tuple[str, bytes | None, bytes | None]] = {
+    "modern_sans": ("NotoSansSinhala-Bold.ttf", b"ExtraBold", b"Medium"),
+    "viral_display": ("GemunuLibre-ExtraBold.ttf", b"ExtraBold", b"SemiBold"),
+    "editorial_serif": ("AbhayaLibre-ExtraBold.ttf", None, None),
+    "rounded_clean": ("Yaldevi-Bold.ttf", b"Bold", b"Medium"),
+    "cinema_serif": ("NotoSerifSinhala-Bold.ttf", b"Bold", b"Medium"),
+}
 
 
 def _clean_render_text(text: str) -> str:
@@ -29,12 +39,18 @@ def _contains_sinhala(text: str) -> bool:
     return any("\u0D80" <= ch <= "\u0DFF" for ch in text)
 
 
-@lru_cache(maxsize=64)
-def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+@lru_cache(maxsize=96)
+def _load_font(font_path: str, size: int, var_name: bytes | None = None) -> ImageFont.FreeTypeFont:
     layout = ImageFont.Layout.RAQM if is_raqm_enabled() else ImageFont.Layout.BASIC
-    if font_path:
+    if font_path and Path(font_path).exists():
         try:
-            return ImageFont.truetype(font_path, size=size, layout_engine=layout)
+            fnt = ImageFont.truetype(font_path, size=size, layout_engine=layout)
+            if var_name:
+                try:
+                    fnt.set_variation_by_name(var_name)
+                except Exception:
+                    pass
+            return fnt
         except Exception:
             try:
                 return ImageFont.truetype(font_path, size=size)
@@ -43,7 +59,14 @@ def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def _pick_font(text: str, size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
+def _pick_font(text: str, size: int, bold: bool = True, caption_font: str = "modern_sans") -> ImageFont.FreeTypeFont:
+    preset = FONT_PRESETS.get(caption_font)
+    if preset:
+        fname, bold_var, reg_var = preset
+        ttf_path = settings.fonts_dir / fname
+        if ttf_path.exists():
+            return _load_font(str(ttf_path), max(12, int(size)), bold_var if bold else reg_var)
+
     if _contains_sinhala(text):
         path = settings.sinhala_font_bold if bold else settings.sinhala_font_regular
     else:
@@ -116,6 +139,7 @@ def render_hook_banner_rgba(
     wow_factor_en: str = "",
     wow_factor_si: str = "",
     caption_language: str = "bilingual",
+    caption_font: str = "modern_sans",
     bounce_animation: bool = True,
     elapsed: float = 0.5,
     opacity: float = 1.0,
@@ -147,9 +171,9 @@ def render_hook_banner_rgba(
         else ("සුවිශේෂී HOOK එක" if caption_language == "sinhala" else "VIRAL HOOK POINT")
     )
 
-    badge_font = _pick_font(badge_text, max(15, int(width * 0.021)), bold=True)
-    head_font = _pick_font(headline, max(22, int(width * (0.036 if is_portrait else 0.024))), bold=True)
-    sub_font = _pick_font(subline, max(17, int(width * (0.024 if is_portrait else 0.016))), bold=False)
+    badge_font = _pick_font(badge_text, max(15, int(width * 0.021)), bold=True, caption_font=caption_font)
+    head_font = _pick_font(headline, max(22, int(width * (0.036 if is_portrait else 0.024))), bold=True, caption_font=caption_font)
+    sub_font = _pick_font(subline, max(17, int(width * (0.024 if is_portrait else 0.016))), bold=False, caption_font=caption_font)
 
     head_lines = _wrap_text(headline, head_font, max_card_w - pad_x * 2, draw)[:2]
     sub_lines = _wrap_text(subline, sub_font, max_card_w - pad_x * 2, draw)[:2] if subline else []
@@ -234,6 +258,7 @@ def render_caption_overlay_rgba(
     active_word_idx: int,
     word_elapsed: float,
     caption_style: str = "bounce_pop",
+    caption_font: str = "modern_sans",
     caption_scale: float = 1.0,
     caption_position: str = "bottom",
     bounce_animation: bool = True,
@@ -258,12 +283,12 @@ def render_caption_overlay_rgba(
     primary_text = _clean_render_text(cue.get("primary_text") or "")
     secondary_text = _clean_render_text(cue.get("secondary_text") or "")
 
-    clamped_scale = max(0.65, min(1.6, float(caption_scale)))
-    base_size = max(24, int(width * (0.044 if is_portrait else 0.030) * clamped_scale))
-    sec_size = max(16, int(base_size * 0.58))
+    clamped_scale = max(0.55, min(2.0, float(caption_scale)))
+    base_size = max(20, int(width * (0.044 if is_portrait else 0.030) * clamped_scale))
+    sec_size = max(14, int(base_size * 0.56))
 
-    primary_font = _pick_font(primary_text, base_size, bold=True)
-    sec_font = _pick_font(secondary_text, sec_size, bold=False)
+    primary_font = _pick_font(primary_text, base_size, bold=True, caption_font=caption_font)
+    sec_font = _pick_font(secondary_text, sec_size, bold=False, caption_font=caption_font)
 
     if caption_style == "neon_pill":
         active_fill = (0, 255, 190, 255)

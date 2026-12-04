@@ -91,23 +91,114 @@ def detect_scene_cut_times(video_path: Path) -> list[float]:
         return []
 
 
-def _smooth_centers(raw_samples: list[tuple[int, float]], total_frames: int, fps: float, default_cx: float) -> list[float]:
-    if not raw_samples:
-        return [default_cx] * max(1, total_frames)
-    sample_indices = np.array([s[0] for s in raw_samples], dtype=np.float64)
-    sample_vals = np.array([s[1] for s in raw_samples], dtype=np.float64)
-    frame_indices = np.arange(max(1, total_frames), dtype=np.float64)
-    interp = np.interp(frame_indices, sample_indices, sample_vals)
-
-    win = max(5, int(round(fps * 1.1)))
+def _smooth_segment(vals: list[float], fps: float) -> list[float]:
+    if len(vals) <= 3:
+        return vals
+    win = max(5, min(len(vals), int(round(fps * 0.9))))
     if win % 2 == 0:
-        win += 1
-    sigma = max(1.5, win / 4.0)
+        win -= 1
+    if win < 3:
+        return vals
+    sigma = max(1.2, win / 4.0)
     kx = np.arange(-(win // 2), win // 2 + 1, dtype=np.float64)
     kernel = np.exp(-0.5 * (kx / sigma) ** 2)
     kernel /= kernel.sum()
-    padded = np.pad(interp, win // 2, mode="edge")
+    padded = np.pad(np.array(vals, dtype=np.float64), win // 2, mode="edge")
     return np.convolve(padded, kernel, mode="valid").tolist()
+
+
+def _build_piecewise_smooth_centers(
+    raw_samples: list[tuple[int, float, bool]],
+    total_frames: int,
+    fps: float,
+    default_cx: float,
+) -> tuple[list[float], list[float]]:
+    """
+    Interpolate & Gaussian-smooth per-frame camera X centers within each continuous shot/speaker
+    segment, while snapping cleanly at speaker switches and returning switch timestamps.
+    """
+    if not raw_samples:
+        return [default_cx] * max(1, total_frames), []
+
+    switch_times: list[float] = []
+    # Split raw_samples into segments whenever is_jump == True
+    segments: list[list[tuple[int, float]]] = [[]]
+    for frame_i, cx, is_jump in raw_samples:
+        if is_jump and segments[-1]:
+            switch_times.append(frame_i / max(1.0, fps))
+            segments.append([(frame_i, cx)])
+        else:
+            segments[-1].append((frame_i, cx))
+
+    centers = [default_cx] * max(1, total_frames)
+    for seg_idx, seg in enumerate(segments):
+        start_f = seg[0][0] if seg_idx > 0 else 0
+        end_f = (segments[seg_idx + 1][0][0] - 1) if (seg_idx + 1 < len(segments)) else (total_frames - 1)
+        if end_f < start_f:
+            continue
+        s_indices = np.array([p[0] for p in seg], dtype=np.float64)
+        s_vals = np.array([p[1] for p in seg], dtype=np.float64)
+        f_indices = np.arange(start_f, end_f + 1, dtype=np.float64)
+        interp = np.interp(f_indices, s_indices, s_vals).tolist()
+        smoothed = _smooth_segment(interp, fps)
+        for offset, val in enumerate(smoothed):
+            if start_f + offset < total_frames:
+                centers[start_f + offset] = val
+
+    return centers, switch_times
+
+
+def _extract_mouth_patch(small_bgr: np.ndarray, face_row: np.ndarray) -> Optional[np.ndarray]:
+    """Extract a lighting-normalized 32x20 grayscale mouth patch using YuNet mouth landmarks."""
+    sh, sw = small_bgr.shape[:2]
+    fx, fy, fw, fh = float(face_row[0]), float(face_row[1]), float(face_row[2]), float(face_row[3])
+    mrx, mry = float(face_row[10]), float(face_row[11])
+    mlx, mly = float(face_row[12]), float(face_row[13])
+
+    mcx = (mrx + mlx) / 2.0
+    mcy = (mry + mly) / 2.0
+    if mcx <= 0 or mcy <= 0:
+        mcx = fx + fw * 0.5
+        mcy = fy + fh * 0.74
+
+    rw = max(12.0, fw * 0.44)
+    rh = max(8.0, fh * 0.26)
+    x0 = max(0, int(round(mcx - rw / 2.0)))
+    y0 = max(0, int(round(mcy - rh / 2.0)))
+    x1 = min(sw, int(round(mcx + rw / 2.0)))
+    y1 = min(sh, int(round(mcy + rh / 2.0)))
+    if x1 - x0 < 6 or y1 - y0 < 4:
+        return None
+
+    patch = cv2.cvtColor(small_bgr[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+    patch = cv2.resize(patch, (32, 20), interpolation=cv2.INTER_AREA).astype(np.float32)
+    patch -= float(patch.mean())
+    return patch
+
+
+def _load_yunet_detector(src_w: int, src_h: int) -> Optional[Any]:
+    if not hasattr(cv2, "FaceDetectorYN"):
+        return None
+    yunet_model = settings.data_dir / "models" / "face_detection_yunet_2023mar.onnx"
+    if not yunet_model.exists():
+        try:
+            import urllib.request
+
+            yunet_model.parent.mkdir(parents=True, exist_ok=True)
+            urllib.request.urlretrieve(
+                "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+                str(yunet_model),
+            )
+        except Exception:
+            pass
+    if yunet_model.exists() and yunet_model.stat().st_size > 50_000:
+        try:
+            small_w = 360
+            small_h = max(1, int(src_h * (small_w / float(src_w))))
+            return cv2.FaceDetectorYN.create(str(yunet_model), "", (small_w, small_h), 0.62, 0.3, 10)
+        except Exception:
+            return None
+    return None
 
 
 def _detect_subject_center_motion_skin(
@@ -120,8 +211,6 @@ def _detect_subject_center_motion_skin(
     """
     h, w = small_bgr.shape[:2]
     gray = cv2.GaussianBlur(cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY), (7, 7), 0)
-
-    # Focus on upper 70% of frame where speaker head/torso typically sits
     upper_h = max(1, int(h * 0.72))
     ycrcb = cv2.cvtColor(small_bgr[:upper_h], cv2.COLOR_BGR2YCrCb)
     skin_mask = cv2.inRange(ycrcb, np.array([0, 133, 77]), np.array([255, 173, 127])).astype(np.float32)
@@ -141,17 +230,19 @@ def _detect_subject_center_motion_skin(
     return cx, gray
 
 
-def compute_smart_face_centers(video_path: Path, src_w: int, src_h: int, fps: float, total_frames: int) -> list[float]:
+def track_active_speaker(
+    video_path: Path, src_w: int, src_h: int, fps: float, total_frames: int
+) -> tuple[list[float], list[float]]:
     """
-    Gimbal-smooth speaker center tracking compatible with both OpenCV 5.x (FaceDetectorYN / motion+skin)
-    and OpenCV 4.x (CascadeClassifier), using dead-zone hysteresis and Gaussian smoothing.
+    Multi-person active speaker tracker:
+    - Detects all faces (e.g., 2-3+ people in a podcast) with OpenCV YuNet
+    - Measures mouth-landmark lip activity per person slot
+    - Locks onto the speaking person with hysteresis & emits clean cut points when speakers switch
     """
     default_cx = src_w / 2.0
     if total_frames <= 0:
-        return [default_cx]
+        return [default_cx], []
 
-    # Try OpenCV 4 CascadeClassifier if present, else OpenCV 5 FaceDetectorYN if model exists,
-    # otherwise seamlessly use motion + skin saliency tracking.
     frontal = None
     profile = None
     if hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
@@ -171,36 +262,26 @@ def compute_smart_face_centers(video_path: Path, src_w: int, src_h: int, fps: fl
             frontal = None
             profile = None
 
-    yunet = None
-    yunet_model = settings.data_dir / "models" / "face_detection_yunet_2023mar.onnx"
-    if frontal is None and hasattr(cv2, "FaceDetectorYN"):
-        if not yunet_model.exists():
-            try:
-                import urllib.request
-                yunet_model.parent.mkdir(parents=True, exist_ok=True)
-                urllib.request.urlretrieve(
-                    "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-                    str(yunet_model),
-                )
-            except Exception:
-                pass
-        if yunet_model.exists() and yunet_model.stat().st_size > 50_000:
-            try:
-                small_w = 360
-                small_h = max(1, int(src_h * (small_w / float(src_w))))
-                yunet = cv2.FaceDetectorYN.create(str(yunet_model), "", (small_w, small_h), 0.65, 0.3, 10)
-            except Exception:
-                yunet = None
+    yunet = _load_yunet_detector(src_w, src_h)
 
     cap = cv2.VideoCapture(str(video_path))
-    sample_stride = max(1, int(round(fps / 5.0)))
-    raw_samples: list[tuple[int, float]] = []
+    sample_stride = max(1, int(round(fps / 6.0)))
+    raw_samples: list[tuple[int, float, bool]] = []
     last_cx = default_cx
-    deadzone_px = src_w * 0.045
+    deadzone_px = src_w * 0.04
+    jump_threshold_px = src_w * 0.16
     prev_gray: Optional[np.ndarray] = None
+
+    # Speaker slots for multi-person tracking
+    slots: list[dict[str, Any]] = []
+    next_slot_id = 1
+    active_slot_id: Optional[int] = None
+    challenger_id: Optional[int] = None
+    challenger_streak = 0
 
     try:
         idx = 0
+        sample_step = 0
         while True:
             ret, frame = cap.read()
             if not ret:
@@ -212,36 +293,134 @@ def compute_smart_face_centers(video_path: Path, src_w: int, src_h: int, fps: fl
                 small = cv2.resize(frame, (small_w, small_h))
 
                 detected_cx: Optional[float] = None
+                is_jump = False
 
                 if yunet is not None:
                     yunet.setInputSize((small_w, small_h))
                     _ok, faces = yunet.detect(small)
                     if faces is not None and len(faces) > 0:
-                        sorted_f = sorted(faces, key=lambda f: float(f[2] * f[3]), reverse=True)[:2]
-                        detected_cx = sum((float(f[0]) + float(f[2]) / 2.0) / scale for f in sorted_f) / len(sorted_f)
+                        # Update speaker slots using mouth landmark motion
+                        current_frame_slots: list[dict[str, Any]] = []
+                        match_tol = max(src_w * 0.11, 60.0)
+
+                        for f in faces:
+                            fcx = (float(f[0]) + float(f[2]) / 2.0) / scale
+                            farea = float(f[2] * f[3]) / (scale * scale)
+                            mouth = _extract_mouth_patch(small, f)
+
+                            best_slot = None
+                            best_dist = 1e9
+                            for s in slots:
+                                d = abs(s["cx"] - fcx)
+                                if d < match_tol and d < best_dist:
+                                    best_dist = d
+                                    best_slot = s
+
+                            if best_slot is None:
+                                best_slot = {
+                                    "id": next_slot_id,
+                                    "cx": fcx,
+                                    "area": farea,
+                                    "prev_mouth": mouth,
+                                    "speaking_ema": 0.0,
+                                    "last_step": sample_step,
+                                }
+                                next_slot_id += 1
+                                slots.append(best_slot)
+                            else:
+                                activity = 0.0
+                                if mouth is not None and best_slot["prev_mouth"] is not None:
+                                    activity = float(np.mean(np.abs(mouth - best_slot["prev_mouth"])))
+                                best_slot["prev_mouth"] = mouth
+                                best_slot["cx"] = 0.72 * best_slot["cx"] + 0.28 * fcx
+                                best_slot["area"] = farea
+                                best_slot["speaking_ema"] = 0.62 * best_slot["speaking_ema"] + 0.38 * activity
+                                best_slot["last_step"] = sample_step
+
+                            current_frame_slots.append(best_slot)
+
+                        # Decay slots not seen recently and prune very stale slots
+                        slots = [s for s in slots if sample_step - s["last_step"] <= 12]
+
+                        if len(current_frame_slots) == 1:
+                            chosen = current_frame_slots[0]
+                            active_slot_id = chosen["id"]
+                            challenger_id = None
+                            challenger_streak = 0
+                            detected_cx = chosen["cx"]
+                        else:
+                            # Multi-person shot: find best active speaker
+                            active_slot = next((s for s in current_frame_slots if s["id"] == active_slot_id), None)
+                            top_speaker = max(current_frame_slots, key=lambda s: (s["speaking_ema"], s["area"]))
+
+                            if active_slot is None:
+                                chosen = top_speaker
+                                active_slot_id = chosen["id"]
+                                challenger_id = None
+                                challenger_streak = 0
+                            else:
+                                active_score = active_slot["speaking_ema"]
+                                top_score = top_speaker["speaking_ema"]
+                                if (
+                                    top_speaker["id"] != active_slot["id"]
+                                    and top_score > active_score * 1.25 + 1.2
+                                ):
+                                    if challenger_id == top_speaker["id"]:
+                                        challenger_streak += 1
+                                    else:
+                                        challenger_id = top_speaker["id"]
+                                        challenger_streak = 1
+
+                                    if challenger_streak >= 3:
+                                        chosen = top_speaker
+                                        active_slot_id = chosen["id"]
+                                        challenger_id = None
+                                        challenger_streak = 0
+                                    else:
+                                        chosen = active_slot
+                                else:
+                                    challenger_id = None
+                                    challenger_streak = 0
+                                    chosen = active_slot
+
+                            detected_cx = chosen["cx"]
+
                 elif frontal is not None:
                     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
                     faces = frontal.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=5, minSize=(22, 22))
                     if len(faces) == 0 and profile is not None:
                         faces = profile.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(22, 22))
                     if len(faces) > 0:
-                        sorted_f = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)[:2]
-                        detected_cx = sum((f[0] + f[2] / 2.0) / scale for f in sorted_f) / len(sorted_f)
+                        best_f = max(faces, key=lambda f: f[2] * f[3])
+                        detected_cx = (best_f[0] + best_f[2] / 2.0) / scale
 
                 if detected_cx is None:
                     small_cx, prev_gray = _detect_subject_center_motion_skin(small, prev_gray)
                     if small_cx is not None:
                         detected_cx = small_cx / scale
 
-                if detected_cx is not None and abs(detected_cx - last_cx) > deadzone_px:
-                    last_cx = 0.78 * last_cx + 0.22 * detected_cx
+                if detected_cx is not None:
+                    diff = abs(detected_cx - last_cx)
+                    if diff > jump_threshold_px and raw_samples:
+                        # Instant snap to new speaker + trigger smooth cross-dissolve transition!
+                        last_cx = detected_cx
+                        is_jump = True
+                    elif diff > deadzone_px:
+                        last_cx = 0.78 * last_cx + 0.22 * detected_cx
 
-                raw_samples.append((idx, last_cx))
+                raw_samples.append((idx, last_cx, is_jump))
+                sample_step += 1
             idx += 1
     finally:
         cap.release()
 
-    return _smooth_centers(raw_samples, total_frames, fps, default_cx)
+    return _build_piecewise_smooth_centers(raw_samples, total_frames, fps, default_cx)
+
+
+def compute_smart_face_centers(video_path: Path, src_w: int, src_h: int, fps: float, total_frames: int) -> list[float]:
+    """Return smooth per-frame speaker X centers (tracking the active speaking person)."""
+    centers, _switches = track_active_speaker(video_path, src_w, src_h, fps, total_frames)
+    return centers
 
 
 @lru_cache(maxsize=16)
@@ -432,10 +611,11 @@ def edit_and_export_clip(
     crop_mode: str = "cinema_fit",
     caption_language: str = "bilingual",
     caption_style: str = "bounce_pop",
+    caption_font: str = "modern_sans",
     caption_scale: float = 1.0,
     caption_position: str = "bottom",
     bounce_animation: bool = True,
-    show_hook_banner: bool = True,
+    show_hook_banner: bool = False,
     show_wow_badge: bool = True,
     transitions: bool = True,
     auto_cut_silence: bool = True,
@@ -489,13 +669,16 @@ def edit_and_export_clip(
     )
 
     scene_times = detect_scene_cut_times(work_clip) if scene_detect else []
+    speaker_switches: list[float] = []
 
     if crop_mode == "smart_face" and aspect_ratio != "original":
         if progress_cb:
-            progress_cb(62, "Tracking speaker smoothly with OpenCV...")
-        centers = compute_smart_face_centers(work_clip, src_w, src_h, fps, total_frames)
+            progress_cb(62, "Tracking active speaking face with OpenCV YuNet...")
+        centers, speaker_switches = track_active_speaker(work_clip, src_w, src_h, fps, total_frames)
     else:
         centers = [src_w / 2.0] * total_frames
+
+    dissolve_points = sorted(set(speaker_switches + [st for st in scene_times if st >= 0.5])) if transitions else []
 
     if progress_cb:
         progress_cb(72, "Rendering transitions, Sinhala bounce captions & studio framing...")
@@ -510,6 +693,7 @@ def edit_and_export_clip(
             wow_factor_en=hook_data.get("wow_factor_en", ""),
             wow_factor_si=hook_data.get("wow_factor_si", ""),
             caption_language=caption_language,
+            caption_font=caption_font,
             bounce_animation=bounce_animation,
             elapsed=1.0,
             opacity=1.0,
@@ -578,6 +762,12 @@ def edit_and_export_clip(
     )
 
     frame_idx = 0
+    prev_base_frame: Optional[np.ndarray] = None
+    dissolve_snapshot: Optional[np.ndarray] = None
+    dissolve_start_t: float = -10.0
+    dissolve_dur: float = 0.26
+    triggered_switches: set[float] = set()
+
     try:
         while True:
             ret, frame_bgr = cap.read()
@@ -589,9 +779,9 @@ def edit_and_export_clip(
             zoom_factor, brightness = _compute_smooth_transition_effects(
                 t,
                 duration,
-                scene_times,
+                dissolve_points if dissolve_points else scene_times,
                 transitions=transitions,
-                scene_detect=scene_detect,
+                scene_detect=scene_detect or bool(speaker_switches),
             )
 
             composed = _frame_to_aspect(
@@ -602,6 +792,25 @@ def edit_and_export_clip(
                 center_x=cx,
                 zoom_factor=zoom_factor,
             )
+
+            # Smooth cross-dissolve transition when switching speakers or across scene cuts
+            if transitions and dissolve_points:
+                for sw_t in dissolve_points:
+                    if sw_t not in triggered_switches and t >= sw_t:
+                        triggered_switches.add(sw_t)
+                        if frame_idx > 0 and prev_base_frame is not None:
+                            dissolve_snapshot = prev_base_frame
+                            dissolve_start_t = t
+                        break
+                if dissolve_snapshot is not None:
+                    dt_d = t - dissolve_start_t
+                    if 0.0 <= dt_d < dissolve_dur:
+                        alpha = 0.5 * (1.0 - math.cos(math.pi * (dt_d / dissolve_dur)))
+                        composed = cv2.addWeighted(dissolve_snapshot, 1.0 - alpha, composed, alpha, 0)
+                    else:
+                        dissolve_snapshot = None
+
+            prev_base_frame = composed
 
             if brightness < 0.995:
                 composed = np.clip(composed.astype(np.float32) * brightness, 0, 255).astype(np.uint8)
@@ -619,6 +828,7 @@ def edit_and_export_clip(
                             wow_factor_en=hook_data.get("wow_factor_en", ""),
                             wow_factor_si=hook_data.get("wow_factor_si", ""),
                             caption_language=caption_language,
+                            caption_font=caption_font,
                             bounce_animation=True,
                             elapsed=t,
                             opacity=1.0,
@@ -635,6 +845,7 @@ def edit_and_export_clip(
                             wow_factor_en=hook_data.get("wow_factor_en", ""),
                             wow_factor_si=hook_data.get("wow_factor_si", ""),
                             caption_language=caption_language,
+                            caption_font=caption_font,
                             bounce_animation=False,
                             elapsed=1.0,
                             opacity=op,
@@ -660,6 +871,7 @@ def edit_and_export_clip(
                             active_word_idx=w_idx,
                             word_elapsed=w_elapsed,
                             caption_style=caption_style,
+                            caption_font=caption_font,
                             caption_scale=caption_scale,
                             caption_position=caption_position,
                             bounce_animation=bounce_animation,
@@ -709,6 +921,7 @@ def edit_and_export_clip(
         "height": target_h,
         "cues_count": len(cues),
         "scenes_detected": len(scene_times),
+        "speaker_switches": len(speaker_switches),
     }
 
 
@@ -721,10 +934,11 @@ def generate_live_preview_png(
     crop_mode: str = "cinema_fit",
     caption_language: str = "bilingual",
     caption_style: str = "bounce_pop",
+    caption_font: str = "modern_sans",
     caption_scale: float = 1.0,
     caption_position: str = "bottom",
     bounce_animation: bool = True,
-    show_hook_banner: bool = True,
+    show_hook_banner: bool = False,
     show_wow_badge: bool = True,
 ) -> Path:
     """Render an authentic WYSIWYG PNG frame using the exact framing and caption engines."""
@@ -734,12 +948,26 @@ def generate_live_preview_png(
     else:
         full_w, full_h = src_w - (src_w % 2), src_h - (src_h % 2)
 
+    preview_cx = src_w / 2.0
+    if crop_mode == "smart_face":
+        yunet = _load_yunet_detector(src_w, src_h)
+        if yunet is not None:
+            small_w = 360
+            scale = small_w / float(src_w)
+            small_h = max(1, int(src_h * scale))
+            small = cv2.resize(source_image_bgr, (small_w, small_h))
+            yunet.setInputSize((small_w, small_h))
+            _ok, faces = yunet.detect(small)
+            if faces is not None and len(faces) > 0:
+                best = max(faces, key=lambda f: float(f[2] * f[3]))
+                preview_cx = (float(best[0]) + float(best[2]) / 2.0) / scale
+
     composed = _frame_to_aspect(
         source_image_bgr,
         full_w,
         full_h,
         crop_mode=crop_mode,
-        center_x=src_w / 2.0,
+        center_x=preview_cx,
         zoom_factor=1.0,
     )
 
@@ -753,6 +981,7 @@ def generate_live_preview_png(
                 wow_factor_en=hook_data.get("wow_factor_en", ""),
                 wow_factor_si=hook_data.get("wow_factor_si", ""),
                 caption_language=caption_language,
+                caption_font=caption_font,
                 bounce_animation=bounce_animation,
                 elapsed=0.6,
             )
@@ -782,6 +1011,7 @@ def generate_live_preview_png(
             active_word_idx=min(1, max(0, len(p_words) - 1)),
             word_elapsed=0.06,
             caption_style=caption_style,
+            caption_font=caption_font,
             caption_scale=caption_scale,
             caption_position=caption_position,
             bounce_animation=bounce_animation,

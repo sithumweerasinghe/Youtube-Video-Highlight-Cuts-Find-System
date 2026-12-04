@@ -7,88 +7,107 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Abhaya+Libre:wght@700;800&family=Gemunu+Libre:wght@700;800&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Noto+Serif+Sinhala:wght@600;700&family=Yaldevi:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-400 selection:text-slate-950">
-  <!-- Header -->
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-xl">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/20 font-extrabold text-slate-950 text-lg">
+<body class="bg-[#070b14] text-slate-100 min-h-screen antialiased selection:bg-amber-400 selection:text-slate-950">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/70 bg-[#070b14]/85 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <button id="goHomeBtn" type="button" class="flex items-center gap-3 text-left group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/20 font-extrabold text-slate-950 text-base group-hover:scale-105 transition">
           VA
         </div>
         <div>
-          <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-            Video AutoCut Studio
-            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Pro Sinhala + EN
+          <div class="flex items-center gap-2">
+            <span class="text-base font-bold tracking-tight text-white">Video AutoCut</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              Studio
             </span>
-          </h1>
-          <p class="text-xs text-slate-400">Partial YouTube Clip Extractor • Cinema Portrait • Smooth Transitions • Full Bounce Captions</p>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">AI Hook Extractor • Partial Clip Downloader • Sinhala Bounce Captions</p>
         </div>
-      </div>
+      </button>
 
-      <div class="flex flex-wrap items-center gap-2 text-xs" id="healthBadges">
-        <span class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-400">Checking system...</span>
+      <div class="flex items-center gap-3">
+        <div id="healthBadges" class="hidden md:flex items-center gap-2 text-[11px]">
+          <span class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-400">Connecting...</span>
+        </div>
+        <button id="newVideoTopBtn" type="button"
+          class="hidden px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition">
+          + New Video
+        </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- Step 1: URL Input & Recent History -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div class="lg:col-span-8 glass-card rounded-2xl p-5 sm:p-6 space-y-4">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">Step 1 • Smart Hook Extraction</span>
-            <h2 class="text-xl font-bold text-white mt-0.5">Paste YouTube Video Link</h2>
-          </div>
-          <span class="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-            No Full Video Download Required
-          </span>
-        </div>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-8">
+    <!-- HOME VIEW: Paste URL Hero + Recent Projects -->
+    <section id="homeView" class="space-y-8">
+      <div class="max-w-3xl mx-auto text-center space-y-3 pt-2">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Downloads Only Your Selected Clips — No Full Video Wait
+        </span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+          Turn Long YouTube Videos into <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400">Viral Sinhala &amp; EN Clips</span>
+        </h2>
+        <p class="text-sm text-slate-400 max-w-xl mx-auto">
+          Paste any YouTube link. Gemini extracts the best hook points into JSON &amp; MySQL, then renders smooth portrait or landscape clips with bounce captions.
+        </p>
+      </div>
 
+      <!-- URL Input Card -->
+      <div class="max-w-3xl mx-auto glass-card rounded-3xl p-5 sm:p-7 space-y-4">
         <form id="analyzeForm" class="space-y-4">
           <div class="flex flex-col sm:flex-row gap-3">
-            <input
-              id="videoUrlInput"
-              type="url"
-              required
-              placeholder="https://www.youtube.com/watch?v=..."
-              class="flex-1 rounded-xl bg-slate-900/90 border border-slate-700/80 px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/70 focus:border-amber-400"
-            />
+            <div class="relative flex-1">
+              <input
+                id="videoUrlInput"
+                type="url"
+                required
+                placeholder="Paste YouTube URL (https://www.youtube.com/watch?v=...)"
+                class="w-full rounded-2xl bg-slate-950/90 border border-slate-700/80 px-4 py-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/70 focus:border-amber-400 transition"
+              />
+            </div>
             <button
               id="analyzeBtn"
               type="submit"
-              class="px-6 py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:from-amber-300 hover:to-orange-400 transition shadow-lg shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              class="px-7 py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-400 via-orange-400 to-orange-500 text-slate-950 hover:brightness-110 transition shadow-lg shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              Extract Wow Hooks
+              Extract Hooks
             </button>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-            <label class="block">
-              <span class="text-xs text-slate-400">Min Clip (sec)</span>
-              <input id="minSecondsInput" type="number" min="5" max="120" value="10"
-                class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white" />
-            </label>
-            <label class="block">
-              <span class="text-xs text-slate-400">Max Hooks</span>
-              <input id="maxHooksInput" type="number" min="1" max="25" value="10"
-                class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white" />
-            </label>
-            <label class="col-span-2 flex items-center gap-2.5 mt-4 sm:mt-5 cursor-pointer select-none">
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 text-slate-300">
+                <span class="text-slate-400">Min Clip:</span>
+                <input id="minSecondsInput" type="number" min="5" max="120" value="10"
+                  class="w-16 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-center text-white" />
+                <span class="text-slate-500">sec</span>
+              </label>
+              <label class="flex items-center gap-2 text-slate-300">
+                <span class="text-slate-400">Max Hooks:</span>
+                <input id="maxHooksInput" type="number" min="1" max="25" value="10"
+                  class="w-16 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-center text-white" />
+              </label>
+            </div>
+
+            <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300">
               <input id="whisperFallbackInput" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
-              <span class="text-xs text-slate-300">Auto Whisper audio fallback if YouTube has no captions</span>
+              <span>Whisper audio fallback if no captions</span>
             </label>
           </div>
         </form>
 
         <!-- Analyze Progress -->
-        <div id="analyzeProgressBox" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
+        <div id="analyzeProgressBox" class="hidden rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-2.5">
           <div class="flex items-center justify-between text-xs">
-            <span id="analyzeStatusText" class="text-amber-300 font-medium">Analyzing video...</span>
+            <span id="analyzeStatusText" class="text-amber-300 font-semibold">Analyzing video...</span>
             <span id="analyzePctText" class="text-slate-400 font-mono">0%</span>
           </div>
           <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
@@ -97,105 +116,129 @@
         </div>
       </div>
 
-      <!-- Recent DB Videos -->
-      <div class="lg:col-span-4 glass-card rounded-2xl p-5 flex flex-col">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-bold text-white">Recent DB Videos (<code class="text-amber-300">video auto</code>)</h3>
-          <button id="refreshHistoryBtn" class="text-xs text-slate-400 hover:text-amber-300 transition">Refresh</button>
+      <!-- Recent Projects Grid -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400">Recent Projects in MySQL (<code class="text-amber-300 lowercase">video auto</code>)</h3>
+          <button id="refreshHistoryBtn" type="button" class="text-xs font-medium text-slate-400 hover:text-amber-300 transition">Refresh</button>
         </div>
-        <div id="recentVideosList" class="space-y-2 overflow-y-auto max-h-56 pr-1 text-xs">
-          <p class="text-slate-500">Loading saved videos...</p>
+        <div id="recentVideosList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <p class="text-xs text-slate-500">Loading saved projects...</p>
         </div>
       </div>
     </section>
 
-    <!-- Active Video Workspace -->
+    <!-- WORKSPACE VIEW: Tabbed 3-Step Studio -->
     <section id="workspaceSection" class="hidden space-y-6">
-      <!-- Video Info Bar -->
-      <div class="glass-card rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <!-- Project Summary Header -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="flex items-center gap-4 min-w-0">
-          <img id="videoThumb" src="" alt="Thumbnail" class="w-28 h-16 object-cover rounded-xl border border-slate-700 shrink-0 bg-slate-900" />
+          <img id="videoThumb" src="" alt="Thumbnail" class="w-24 h-14 object-cover rounded-xl border border-slate-700/80 shrink-0 bg-slate-900" />
           <div class="min-w-0">
             <h2 id="videoTitle" class="text-base sm:text-lg font-bold text-white truncate">Video Title</h2>
             <div class="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
-              <span id="videoChannel">Channel</span>
+              <span id="videoChannel" class="text-slate-300 font-medium">Channel</span>
               <span>•</span>
               <span id="videoDuration" class="font-mono text-slate-300">00:00</span>
               <span>•</span>
-              <span id="videoSource" class="px-2 py-0.5 rounded bg-slate-800 text-sky-300">Transcript</span>
-              <span id="videoDbBadge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">DB #1</span>
+              <span id="videoSource" class="px-2 py-0.5 rounded-md bg-slate-800/90 text-sky-300">Transcript</span>
+              <span id="videoDbBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">DB #1</span>
             </div>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
           <a id="downloadHooksJsonBtn" href="#" target="_blank"
             class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-            Download Hooks JSON
+            Export Hooks JSON
           </a>
         </div>
       </div>
 
-      <!-- Hooks Selection + Edit Studio Grid -->
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <!-- Step 2: Extracted Hooks List -->
-        <div class="xl:col-span-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">Step 2 • Choose Hook Points</span>
-              <h3 class="text-lg font-bold text-white">Extracted Viral Wow Hooks (<span id="hooksCountLabel">0</span>)</h3>
-            </div>
-            <div class="flex items-center gap-2 text-xs">
-              <button id="selectTop3Btn" class="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/35 hover:bg-amber-500/30 font-semibold transition">
-                Select Top 3
-              </button>
-              <button id="selectAllBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
-                All
-              </button>
-              <button id="clearSelectBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:bg-slate-700 transition">
-                Clear
-              </button>
-            </div>
+      <!-- Clean 3-Step Navigation Bar -->
+      <nav class="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 w-full sm:w-fit">
+        <button type="button" data-tab="hooks" class="step-tab active">
+          <span class="step-num">1</span>
+          <span>Select Hooks</span>
+          <span id="tabHooksBadge" class="tab-pill">0</span>
+        </button>
+        <button type="button" data-tab="studio" class="step-tab">
+          <span class="step-num">2</span>
+          <span>Edit &amp; Preview Studio</span>
+          <span id="tabSelectedBadge" class="tab-pill bg-amber-500/20 text-amber-300">0 chosen</span>
+        </button>
+        <button type="button" data-tab="outputs" class="step-tab">
+          <span class="step-num">3</span>
+          <span>Exported Clips</span>
+          <span id="tabClipsBadge" class="tab-pill bg-emerald-500/20 text-emerald-300">0</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: HOOK SELECTION -->
+      <div id="tabHooksPanel" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-400 mr-1">Filter:</span>
+            <button type="button" id="filterAllHooksBtn" class="filter-pill active">All (<span id="hooksCountLabel">0</span>)</button>
+            <button type="button" id="filterHighHooksBtn" class="filter-pill">High Confidence Only</button>
           </div>
-
-          <div id="hooksList" class="space-y-3"></div>
-        </div>
-
-        <!-- Step 3: Aspect Ratio, Live Preview Stage & Editing Studio -->
-        <div class="xl:col-span-6 glass-card rounded-2xl p-5 sm:p-6 space-y-5 xl:sticky xl:top-20">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">Step 3 • Edit &amp; Live Preview Studio</span>
-              <h3 class="text-lg font-bold text-white">Framing, Caption Design &amp; Size Preview</h3>
-            </div>
-            <button id="renderRealPreviewBtn" type="button"
-              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/35 hover:bg-sky-500/30 transition">
-              Render Exact PNG Frame
+          <div class="flex items-center gap-2 text-xs">
+            <button id="selectTop3Btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/35 hover:bg-amber-500/30 font-semibold transition">
+              Select Top 3
+            </button>
+            <button id="selectAllBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+              Select All
+            </button>
+            <button id="clearSelectBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-400 hover:bg-slate-700 transition">
+              Clear
             </button>
           </div>
+        </div>
 
-          <!-- LIVE INTERACTIVE PREVIEW STAGE -->
-          <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 flex flex-col items-center gap-3">
-            <div class="w-full flex items-center justify-between text-[11px] text-slate-400">
-              <span>Live Interactive Preview (<strong id="previewLabelMeta" class="text-amber-300">9:16 • Cinema Fit • Bounce Pop</strong>)</span>
-              <span id="previewSourcePill" class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">Instant Mockup</span>
+        <div id="hooksList" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+        <!-- Clean Sticky Action Bar -->
+        <div class="sticky bottom-4 z-30 glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 border-amber-500/30">
+          <div class="text-xs sm:text-sm">
+            <span class="font-bold text-white"><span id="selectedCountFooter">0</span> clip(s) selected</span>
+            <span class="text-slate-400 ml-2">Only selected time windows will be downloaded from YouTube.</span>
+          </div>
+          <button id="goToStudioBtn" type="button"
+            class="px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:brightness-110 transition shadow-lg shadow-amber-500/20 disabled:opacity-50">
+            Continue to Edit Studio →
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: EDIT & LIVE PREVIEW STUDIO -->
+      <div id="tabStudioPanel" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Column: Dedicated Clean Visual Stage -->
+        <div class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 flex flex-col items-center gap-4">
+          <div class="w-full flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Live Interactive Preview</h3>
+              <p id="previewLabelMeta" class="text-[11px] text-amber-300 mt-0.5">9:16 • Cinema Fit • Bounce Pop</p>
             </div>
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
+              <button type="button" id="modeMockupBtn" class="preview-mode-btn active">Live Mockup</button>
+              <button type="button" id="renderRealPreviewBtn" class="preview-mode-btn">Exact PNG Frame</button>
+            </div>
+          </div>
 
-            <!-- Interactive Live Frame -->
-            <div id="livePreviewStage" class="preview-stage ratio-9-16 framing-cinema_fit style-bounce_pop">
+          <!-- Stage Viewport -->
+          <div class="w-full min-h-[430px] rounded-2xl bg-[#04070f] border border-slate-800/80 flex items-center justify-center p-4 relative">
+            <div id="livePreviewStage" class="preview-stage ratio-9-16 framing-cinema_fit style-bounce_pop bounce-on">
               <img id="previewBgImg" class="preview-bg-blur" src="" alt="" />
               <div class="preview-fg-wrap">
                 <img id="previewFgImg" class="preview-fg-img" src="" alt="Preview" />
               </div>
 
-              <!-- Hook Banner Mockup -->
-              <div id="previewHookBanner" class="preview-hook-banner">
+              <div id="previewHookBanner" class="preview-hook-banner" style="opacity: 0; pointer-events: none;">
                 <span class="preview-hook-pill">HIGHLIGHT HOOK • සුවිශේෂී තැන</span>
                 <p id="previewHookSi" class="preview-hook-si sinhala-text">සුපිරිම Hook එක මෙන්න!</p>
                 <p id="previewHookEn" class="preview-hook-en">This moment changes everything!</p>
               </div>
 
-              <!-- Bounce Caption Mockup -->
               <div id="previewCaptionBlock" class="preview-caption-block pos-bottom">
                 <p id="previewPrimaryLine" class="preview-primary-line sinhala-text">
                   <span class="cap-w">මේක</span>
@@ -206,222 +249,281 @@
                 <p id="previewSecondaryLine" class="preview-secondary-line">This actually works right now!</p>
               </div>
 
-              <!-- Retention Bar -->
               <div id="previewProgressBar" class="preview-progress-bar">
                 <div class="preview-progress-fill"></div>
               </div>
             </div>
 
-            <!-- Real Rendered PNG Preview Modal / Box -->
-            <div id="realPreviewBox" class="hidden w-full flex flex-col items-center gap-2 pt-2 border-t border-slate-800">
-              <div class="w-full flex items-center justify-between text-xs">
-                <span class="text-sky-300 font-semibold">Exact Python Renderer Output (Pillow + libraqm + OpenCV)</span>
-                <button id="closeRealPreviewBtn" type="button" class="text-slate-400 hover:text-white">Hide</button>
-              </div>
-              <img id="realPreviewImg" src="" alt="Real Preview Frame" class="max-h-96 rounded-xl border border-slate-700 shadow-xl" />
+            <div id="realPreviewBox" class="hidden flex flex-col items-center gap-2">
+              <img id="realPreviewImg" src="" alt="Exact Rendered Frame" class="max-h-[410px] rounded-2xl border border-slate-700 shadow-2xl" />
+              <span class="text-[11px] text-sky-300">Rendered via Python Pillow + libraqm + OpenCV</span>
             </div>
           </div>
 
-          <!-- Aspect Ratio Selector -->
-          <div class="space-y-2">
-            <label class="text-xs font-semibold text-slate-300">Aspect Ratio / Output Mode</label>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="aspectRatioGroup">
-              <button type="button" data-ratio="9:16" class="ratio-btn active">
-                <span class="ratio-box w-3.5 h-6"></span>
-                <span class="font-bold text-xs">9:16</span>
-                <span class="text-[10px] text-slate-400">Portrait</span>
-              </button>
-              <button type="button" data-ratio="16:9" class="ratio-btn">
-                <span class="ratio-box w-6 h-3.5"></span>
-                <span class="font-bold text-xs">16:9</span>
-                <span class="text-[10px] text-slate-400">Landscape</span>
-              </button>
-              <button type="button" data-ratio="1:1" class="ratio-btn">
-                <span class="ratio-box w-5 h-5"></span>
-                <span class="font-bold text-xs">1:1</span>
-                <span class="text-[10px] text-slate-400">Square</span>
-              </button>
-              <button type="button" data-ratio="original" class="ratio-btn">
-                <span class="ratio-box w-5 h-4 border-dashed"></span>
-                <span class="font-bold text-xs">Original</span>
-                <span class="text-[10px] text-slate-400">Source</span>
-              </button>
-            </div>
+          <!-- Hook Preview Switcher -->
+          <div id="previewHookSelector" class="w-full flex flex-wrap items-center gap-1.5 text-xs"></div>
+        </div>
+
+        <!-- Right Column: Categorized Clean Editor Controls -->
+        <div class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+          <!-- Sub-Tabs -->
+          <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-slate-800 text-xs">
+            <button type="button" data-subtab="framing" class="studio-subtab active">Framing &amp; Ratio</button>
+            <button type="button" data-subtab="captions" class="studio-subtab">Captions &amp; Size</button>
+            <button type="button" data-subtab="effects" class="studio-subtab">Effects &amp; Auto-Cut</button>
           </div>
 
-          <!-- Framing Mode Selector (with visual options so landscape -> portrait never cuts out of frame!) -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="text-xs font-semibold text-slate-300">Framing Mode (Landscape → Portrait Fix)</label>
-              <span class="text-[10px] text-emerald-300">Cinema Fit keeps 100% of frame!</span>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="cropModeGroup">
-              <button type="button" data-crop="cinema_fit" class="crop-btn active">
-                <span class="crop-icon crop-icon-cinema"></span>
-                <span class="font-bold text-[11px]">Cinema Fit</span>
-                <span class="text-[10px] text-emerald-300">No Crop • Blur</span>
-              </button>
-              <button type="button" data-crop="blur_fit" class="crop-btn">
-                <span class="crop-icon crop-icon-blur"></span>
-                <span class="font-bold text-[11px]">Edge Blur</span>
-                <span class="text-[10px] text-slate-400">Full Width</span>
-              </button>
-              <button type="button" data-crop="smart_face" class="crop-btn">
-                <span class="crop-icon crop-icon-face"></span>
-                <span class="font-bold text-[11px]">Face Track</span>
-                <span class="text-[10px] text-slate-400">Smooth Pan</span>
-              </button>
-              <button type="button" data-crop="center_crop" class="crop-btn">
-                <span class="crop-icon crop-icon-center"></span>
-                <span class="font-bold text-[11px]">Center Crop</span>
-                <span class="text-[10px] text-slate-400">Full Bleed</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Caption Language & Position -->
-          <div class="grid grid-cols-2 gap-3">
-            <label class="block">
-              <span class="text-xs font-semibold text-slate-300">Caption Language</span>
-              <select id="captionLangSelect" class="mt-1.5 w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white">
-                <option value="bilingual">Bilingual (සිංහල + EN)</option>
-                <option value="sinhala">Sinhala Only (සිංහල)</option>
-                <option value="english">English Only</option>
-                <option value="auto_whisper">Auto Whisper Raw</option>
-              </select>
-            </label>
-            <label class="block">
-              <span class="text-xs font-semibold text-slate-300">Caption Position</span>
-              <select id="captionPosSelect" class="mt-1.5 w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white">
-                <option value="bottom">Bottom Safe Zone</option>
-                <option value="lower_third">Lower Third</option>
-                <option value="center">Center Overlay</option>
-              </select>
-            </label>
-          </div>
-
-          <!-- Caption Design Theme -->
-          <div class="space-y-2">
-            <label class="text-xs font-semibold text-slate-300">Caption Design Theme (Live Preview Above)</label>
-            <div class="grid grid-cols-2 gap-2" id="captionStyleGroup">
-              <button type="button" data-style="bounce_pop" class="style-btn active">
-                <span class="text-xs font-bold text-amber-300">Bounce Pop</span>
-                <span class="text-[10px] text-slate-400">Yellow Active Word + Outline</span>
-              </button>
-              <button type="button" data-style="neon_pill" class="style-btn">
-                <span class="text-xs font-bold text-cyan-300">Neon Cyber Pill</span>
-                <span class="text-[10px] text-slate-400">Glow Card + Pink Highlight</span>
-              </button>
-              <button type="button" data-style="gold_cinema" class="style-btn">
-                <span class="text-xs font-bold text-yellow-200">Gold Cinema</span>
-                <span class="text-[10px] text-slate-400">Warm Gold Storytelling</span>
-              </button>
-              <button type="button" data-style="minimal" class="style-btn">
-                <span class="text-xs font-bold text-slate-200">Minimal Clean</span>
-                <span class="text-[10px] text-slate-400">Sleek Frosted Bar</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Caption Size Slider + Presets -->
-          <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3.5 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-slate-200">Caption Text Size</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" data-size="0.80" class="size-preset-btn">S</button>
-                <button type="button" data-size="1.00" class="size-preset-btn active">M</button>
-                <button type="button" data-size="1.22" class="size-preset-btn">L</button>
-                <button type="button" data-size="1.42" class="size-preset-btn">XL</button>
-                <span id="captionSizeVal" class="ml-1 font-mono text-amber-300">100%</span>
+          <!-- Sub-Tab 1: Framing & Ratio -->
+          <div id="subtabFraming" class="space-y-5">
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-slate-300">Aspect Ratio</label>
+              <div class="grid grid-cols-4 gap-2.5" id="aspectRatioGroup">
+                <button type="button" data-ratio="9:16" class="ratio-btn active">
+                  <span class="ratio-box w-3.5 h-6"></span>
+                  <span class="font-bold text-xs">9:16</span>
+                  <span class="text-[10px] text-slate-400">Portrait</span>
+                </button>
+                <button type="button" data-ratio="16:9" class="ratio-btn">
+                  <span class="ratio-box w-6 h-3.5"></span>
+                  <span class="font-bold text-xs">16:9</span>
+                  <span class="text-[10px] text-slate-400">Landscape</span>
+                </button>
+                <button type="button" data-ratio="1:1" class="ratio-btn">
+                  <span class="ratio-box w-5 h-5"></span>
+                  <span class="font-bold text-xs">1:1</span>
+                  <span class="text-[10px] text-slate-400">Square</span>
+                </button>
+                <button type="button" data-ratio="original" class="ratio-btn">
+                  <span class="ratio-box w-5 h-4 border-dashed"></span>
+                  <span class="font-bold text-xs">Original</span>
+                  <span class="text-[10px] text-slate-400">Source</span>
+                </button>
               </div>
             </div>
-            <input id="captionScaleRange" type="range" min="0.65" max="1.60" step="0.05" value="1.00"
-              class="w-full accent-amber-400 cursor-pointer" />
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-300">Framing Mode</label>
+                <span class="text-[11px] text-emerald-300">Cinema Fit prevents edge cropping</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="cropModeGroup">
+                <button type="button" data-crop="cinema_fit" class="crop-btn active">
+                  <span class="crop-icon crop-icon-cinema"></span>
+                  <span class="font-bold text-xs">Cinema Fit</span>
+                  <span class="text-[10px] text-emerald-300">Full Frame</span>
+                </button>
+                <button type="button" data-crop="blur_fit" class="crop-btn">
+                  <span class="crop-icon crop-icon-blur"></span>
+                  <span class="font-bold text-xs">Edge Blur</span>
+                  <span class="text-[10px] text-slate-400">Fit Width</span>
+                </button>
+                <button type="button" data-crop="smart_face" class="crop-btn">
+                  <span class="crop-icon crop-icon-face"></span>
+                  <span class="font-bold text-xs">Face Track</span>
+                  <span class="text-[10px] text-amber-300">Active Speaker</span>
+                </button>
+                <button type="button" data-crop="center_crop" class="crop-btn">
+                  <span class="crop-icon crop-icon-center"></span>
+                  <span class="font-bold text-xs">Center Crop</span>
+                  <span class="text-[10px] text-slate-400">Full Bleed</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <!-- Editing Feature Toggles -->
-          <div class="space-y-2 pt-2 border-t border-slate-800/80 text-xs">
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Smooth Transitions (Intro, Scene Fade &amp; Outro)</span>
-              <input id="toggleTransitions" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
-            </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Word Bounce &amp; Active Highlight Animation</span>
+          <!-- Sub-Tab 2: Captions & Size -->
+          <div id="subtabCaptions" class="hidden space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-xs font-semibold text-slate-300">Caption Language</span>
+                <select id="captionLangSelect" class="mt-1.5 w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white">
+                  <option value="bilingual">Bilingual (සිංහල + EN)</option>
+                  <option value="sinhala">Sinhala Only (සිංහල)</option>
+                  <option value="english">English Only</option>
+                  <option value="auto_whisper">Auto Whisper Raw</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-xs font-semibold text-slate-300">Caption Position</span>
+                <select id="captionPosSelect" class="mt-1.5 w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white">
+                  <option value="bottom">Bottom Safe Zone</option>
+                  <option value="lower_third">Lower Third</option>
+                  <option value="center">Center Overlay</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-slate-300">Caption Design Theme</label>
+              <div class="grid grid-cols-2 gap-2.5" id="captionStyleGroup">
+                <button type="button" data-style="bounce_pop" class="style-btn active">
+                  <span class="text-xs font-bold text-amber-300">Bounce Pop</span>
+                  <span class="text-[10px] text-slate-400">Yellow Active Word + Outline</span>
+                </button>
+                <button type="button" data-style="neon_pill" class="style-btn">
+                  <span class="text-xs font-bold text-cyan-300">Neon Cyber Pill</span>
+                  <span class="text-[10px] text-slate-400">Glow Card + Pink Highlight</span>
+                </button>
+                <button type="button" data-style="gold_cinema" class="style-btn">
+                  <span class="text-xs font-bold text-yellow-200">Gold Cinema</span>
+                  <span class="text-[10px] text-slate-400">Warm Gold Storytelling</span>
+                </button>
+                <button type="button" data-style="minimal" class="style-btn">
+                  <span class="text-xs font-bold text-slate-200">Minimal Clean</span>
+                  <span class="text-[10px] text-slate-400">Sleek Frosted Bar</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-slate-300">Subtitle Font Design (Sinhala + EN)</label>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="captionFontGroup">
+                <button type="button" data-font="modern_sans" class="font-btn active">
+                  <span class="text-sm font-bold font-preview-modern text-white">සිංහල Abc</span>
+                  <span class="text-[10px] text-slate-400">Modern Sans</span>
+                </button>
+                <button type="button" data-font="viral_display" class="font-btn">
+                  <span class="text-sm font-extrabold font-preview-viral text-amber-300">සිංහල Abc</span>
+                  <span class="text-[10px] text-slate-400">Viral Punch</span>
+                </button>
+                <button type="button" data-font="editorial_serif" class="font-btn">
+                  <span class="text-sm font-extrabold font-preview-editorial text-sky-200">සිංහල Abc</span>
+                  <span class="text-[10px] text-slate-400">Editorial Serif</span>
+                </button>
+                <button type="button" data-font="rounded_clean" class="font-btn">
+                  <span class="text-sm font-bold font-preview-rounded text-emerald-200">සිංහල Abc</span>
+                  <span class="text-[10px] text-slate-400">Rounded Clean</span>
+                </button>
+                <button type="button" data-font="cinema_serif" class="font-btn">
+                  <span class="text-sm font-bold font-preview-cinema text-purple-200">සිංහල Abc</span>
+                  <span class="text-[10px] text-slate-400">Cinema Serif</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-200">Caption Text Size</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-size="0.72" class="size-preset-btn">S</button>
+                  <button type="button" data-size="1.00" class="size-preset-btn active">M</button>
+                  <button type="button" data-size="1.35" class="size-preset-btn">L</button>
+                  <button type="button" data-size="1.70" class="size-preset-btn">XL</button>
+                  <span id="captionSizeVal" class="ml-1 font-mono text-amber-300">100%</span>
+                </div>
+              </div>
+              <input id="captionScaleRange" type="range" min="0.60" max="2.00" step="0.05" value="1.00"
+                class="w-full accent-amber-400 cursor-pointer" />
+            </div>
+
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Word Bounce Animation</p>
+                <p class="text-[11px] text-slate-400">Spring-pop animation on the currently spoken word</p>
+              </div>
               <input id="toggleBounce" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Top Hook Point Banner Overlay</span>
-              <input id="toggleHookBanner" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
+          </div>
+
+          <!-- Sub-Tab 3: Effects & Auto-Cut -->
+          <div id="subtabEffects" class="hidden space-y-2.5 text-xs">
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Smooth Transitions</p>
+                <p class="text-[11px] text-slate-400">Cosine fade-in/out, audio fades &amp; scene cut smoothness</p>
+              </div>
+              <input id="toggleTransitions" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Highlight Retention Progress Bar</span>
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Top Hook Point Banner</p>
+                <p class="text-[11px] text-slate-400">Optional viral Sinhala &amp; EN hook card at the top (off by default)</p>
+              </div>
+              <input id="toggleHookBanner" type="checkbox" class="w-4 h-4 accent-amber-400" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Retention Progress Bar</p>
+                <p class="text-[11px] text-slate-400">Sleek progress bar at the bottom edge</p>
+              </div>
               <input id="toggleWowBadge" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Auto-Cut Silences (<code class="text-slate-400">auto-editor</code>)</span>
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Auto-Cut Silences (<code>auto-editor</code>)</p>
+                <p class="text-[11px] text-slate-400">Automatically trims dead pauses for faster pacing</p>
+              </div>
               <input id="toggleAutoCut" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-slate-200">Dynamic Zoom &amp; Scene Cuts (<code class="text-slate-400">PySceneDetect</code>)</span>
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Dynamic Scene Zoom (<code>PySceneDetect</code>)</p>
+                <p class="text-[11px] text-slate-400">Subtle zoom pulse at scene cuts</p>
+              </div>
               <input id="toggleSceneDetect" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
-            <label class="flex items-center justify-between cursor-pointer">
-              <span class="text-emerald-300 font-medium">Partial Clip-Only Download (Skip Full Video)</span>
+            <label class="switch-row border-emerald-500/30 bg-emerald-500/5">
+              <div>
+                <p class="font-semibold text-emerald-300">Clip-Only Partial Download</p>
+                <p class="text-[11px] text-slate-400">Downloads only selected timestamps via yt-dlp</p>
+              </div>
               <input id="togglePartialOnly" type="checkbox" checked class="w-4 h-4 accent-emerald-400" />
             </label>
           </div>
 
-          <button
-            id="renderBtn"
-            type="button"
-            class="w-full py-3.5 px-5 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50"
-          >
-            Download &amp; Edit Selected (<span id="selectedCountBadge">0</span>) Clips
-          </button>
+          <!-- Render CTA + Progress -->
+          <div class="pt-2 border-t border-slate-800/80 space-y-3">
+            <button
+              id="renderBtn"
+              type="button"
+              class="w-full py-3.5 px-5 rounded-2xl font-bold text-sm bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+            >
+              Download &amp; Render Selected (<span id="selectedCountBadge">0</span>) Clips
+            </button>
 
-          <!-- Render Job Progress -->
-          <div id="renderProgressBox" class="hidden rounded-xl bg-slate-900/95 border border-slate-800 p-4 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <span id="renderStatusText" class="text-emerald-300 font-medium">Preparing clips...</span>
-              <span id="renderPctText" class="text-slate-400 font-mono">0%</span>
-            </div>
-            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div id="renderProgressBar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+            <div id="renderProgressBox" class="hidden rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span id="renderStatusText" class="text-emerald-300 font-semibold">Preparing clips...</span>
+                <span id="renderPctText" class="text-slate-400 font-mono">0%</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div id="renderProgressBar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Step 4: Output Clips Gallery -->
-      <section id="outputsSection" class="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <!-- TAB 3: EXPORTED CLIPS GALLERY -->
+      <div id="tabOutputsPanel" class="hidden space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 4 • Edited Outputs</span>
             <h3 class="text-lg font-bold text-white">Rendered Short-Form Clips</h3>
+            <p class="text-xs text-slate-400">Preview your finished clips directly or combine them into a single highlight reel.</p>
           </div>
           <button
             id="mergeReelBtn"
             type="button"
-            class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-indigo-500 hover:bg-indigo-400 text-white transition shadow-md shadow-indigo-500/20"
+            class="hidden px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-500 hover:bg-indigo-400 text-white transition shadow-lg shadow-indigo-500/20"
           >
-            Combine All Completed Clips into 1 Highlight Reel (Smooth Crossfade)
+            Combine All Completed Clips into 1 Highlight Reel
           </button>
         </div>
 
-        <div id="mergedReelBanner" class="hidden rounded-xl bg-indigo-500/15 border border-indigo-500/35 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div id="mergedReelBanner" class="hidden rounded-2xl bg-indigo-500/15 border border-indigo-500/35 p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="text-xs">
             <p class="font-bold text-indigo-200">Combined Highlight Reel Ready!</p>
             <p id="mergedReelInfo" class="text-indigo-300/80 mt-0.5"></p>
           </div>
-          <a id="mergedReelDownload" href="#" class="px-4 py-2 rounded-lg bg-indigo-500 text-white text-xs font-bold hover:bg-indigo-400 transition">
+          <a id="mergedReelDownload" href="#" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-xs font-bold hover:bg-indigo-400 transition">
             Download Highlight Reel MP4
           </a>
         </div>
 
         <div id="clipsGallery" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <p class="text-xs text-slate-500 col-span-full">No clips rendered for this video yet. Select hooks above and click Download &amp; Edit Selected Clips.</p>
+          <p class="text-xs text-slate-500 col-span-full">No clips rendered yet. Choose hooks and click Download &amp; Render in the Studio tab.</p>
         </div>
-      </section>
+      </div>
     </section>
   </main>
 
