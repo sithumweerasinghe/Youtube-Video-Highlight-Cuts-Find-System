@@ -1,0 +1,482 @@
+"""Custom Sinhala + English graphic overlay and bounce caption renderer using Pillow + libraqm/HarfBuzz."""
+
+from __future__ import annotations
+
+import math
+import re
+import textwrap
+from functools import lru_cache
+from typing import Any, Optional
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+
+from app.config import settings
+
+_RAQM_AVAILABLE = features.check("raqm")
+_EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F]")
+
+
+def _clean_render_text(text: str) -> str:
+    """Remove unsupported color emojis that render as tofu boxes while keeping Sinhala ZWJ intact."""
+    cleaned = _EMOJI_STRIP_RE.sub("", text or "")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def is_raqm_enabled() -> bool:
+    """Return True if Pillow has libraqm/HarfBuzz complex shaping enabled for Sinhala script."""
+    return bool(features.check("raqm"))
+
+
+def _contains_sinhala(text: str) -> bool:
+    return any("\u0D80" <= ch <= "\u0DFF" for ch in text)
+
+
+@lru_cache(maxsize=32)
+def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+    layout = ImageFont.Layout.RAQM if is_raqm_enabled() else ImageFont.Layout.BASIC
+    if font_path:
+        try:
+            return ImageFont.truetype(font_path, size=size, layout_engine=layout)
+        except Exception:
+            try:
+                return ImageFont.truetype(font_path, size=size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _pick_font(text: str, size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
+    if _contains_sinhala(text):
+        path = settings.sinhala_font_bold if bold else settings.sinhala_font_regular
+    else:
+        path = settings.latin_font_bold if bold else settings.sinhala_font_regular
+    return _load_font(path, size)
+
+
+def _measure_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont,
+    stroke_width: int = 0,
+) -> tuple[int, int]:
+    if not text:
+        return 0, 0
+    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
+    return max(1, bbox[2] - bbox[0]), max(1, bbox[3] - bbox[1])
+
+
+def _ease_out_back(t: float) -> float:
+    """Overshoot spring easing for crisp viral bounce animations."""
+    t = max(0.0, min(1.0, t))
+    c1 = 1.70158
+    c3 = c1 + 1.0
+    return 1.0 + c3 * ((t - 1.0) ** 3) + c1 * ((t - 1.0) ** 2)
+
+
+def _word_bounce_scale(elapsed: float, enabled: bool) -> float:
+    if not enabled:
+        return 1.0
+    if elapsed < 0:
+        return 1.0
+    if elapsed <= 0.16:
+        # Smooth pop from 0.85 -> 1.18 -> 1.06
+        p = _ease_out_back(elapsed / 0.16)
+        return 0.85 + 0.25 * p
+    return 1.08
+
+
+def _wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: int, draw: ImageDraw.ImageDraw) -> list[str]:
+    words = text.split()
+    if not words:
+        return []
+    lines: list[str] = []
+    current = words[0]
+    for word in words[1:]:
+        candidate = f"{current} {word}"
+        w, _ = _measure_text(draw, candidate, font)
+        if w <= max_width:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+    lines.append(current)
+    return lines
+
+
+def render_hook_banner_rgba(
+    width: int,
+    height: int,
+    *,
+    hook_en: str,
+    hook_si: str,
+    wow_factor_en: str = "",
+    wow_factor_si: str = "",
+    caption_language: str = "bilingual",
+    bounce_animation: bool = True,
+    elapsed: float = 0.4,
+) -> Image.Image:
+    """Render an eye-catching top Hook / Highlight banner with spring bounce entrance."""
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+
+    is_portrait = height > width
+    max_card_w = int(width * (0.90 if is_portrait else 0.64))
+    pad_x = int(width * 0.032)
+    pad_y = int(height * 0.011)
+
+    if caption_language == "sinhala":
+        headline = _clean_render_text(hook_si or hook_en)
+        subline = _clean_render_text(wow_factor_si or wow_factor_en)
+    elif caption_language == "bilingual":
+        headline = _clean_render_text(hook_si or hook_en)
+        subline = _clean_render_text(hook_en if hook_si and hook_en != hook_si else wow_factor_en)
+    else:
+        headline = _clean_render_text(hook_en or hook_si)
+        subline = _clean_render_text(wow_factor_en or wow_factor_si)
+
+    badge_text = "HIGHLIGHT HOOK  •  සුවිශේෂී තැන" if caption_language == "bilingual" else (
+        "සුවිශේෂී HOOK එක" if caption_language == "sinhala" else "VIRAL HOOK POINT"
+    )
+
+    badge_font = _pick_font(badge_text, max(16, int(width * 0.022)), bold=True)
+    head_font = _pick_font(headline, max(24, int(width * (0.038 if is_portrait else 0.025))), bold=True)
+    sub_font = _pick_font(subline, max(18, int(width * (0.026 if is_portrait else 0.017))), bold=False)
+
+    head_lines = _wrap_text(headline, head_font, max_card_w - pad_x * 2, draw)[:2]
+    sub_lines = _wrap_text(subline, sub_font, max_card_w - pad_x * 2, draw)[:2] if subline else []
+
+    bw, bh = _measure_text(draw, badge_text, badge_font)
+    line_gap = 8
+    content_h = bh + 18
+    for ln in head_lines:
+        _, lh = _measure_text(draw, ln, head_font)
+        content_h += lh + line_gap
+    for ln in sub_lines:
+        _, lh = _measure_text(draw, ln, sub_font)
+        content_h += lh + 4
+
+    card_w = max_card_w
+    card_h = content_h + pad_y * 2
+
+    card_img = Image.new("RGBA", (card_w, card_h), (0, 0, 0, 0))
+    cdraw = ImageDraw.Draw(card_img)
+
+    # Frosted dark rounded card with vibrant amber/magenta accent border
+    cdraw.rounded_rectangle(
+        [(0, 0), (card_w - 1, card_h - 1)],
+        radius=26,
+        fill=(12, 16, 28, 224),
+        outline=(255, 196, 0, 235),
+        width=3,
+    )
+
+    # Top glowing pill badge
+    pill_w = min(card_w - pad_x * 2, bw + 34)
+    pill_h = bh + 14
+    pill_x = (card_w - pill_w) // 2
+    pill_y = pad_y
+    cdraw.rounded_rectangle(
+        [(pill_x, pill_y), (pill_x + pill_w, pill_y + pill_h)],
+        radius=pill_h // 2,
+        fill=(255, 82, 50, 255),
+    )
+    cdraw.text(
+        (pill_x + (pill_w - bw) // 2, pill_y + 5),
+        badge_text,
+        font=badge_font,
+        fill=(255, 255, 255, 255),
+    )
+
+    y_cursor = pill_y + pill_h + 14
+    for ln in head_lines:
+        lw, lh = _measure_text(cdraw, ln, head_font)
+        cdraw.text(
+            ((card_w - lw) // 2, y_cursor),
+            ln,
+            font=head_font,
+            fill=(255, 255, 255, 255),
+        )
+        y_cursor += lh + line_gap
+
+    for ln in sub_lines:
+        lw, lh = _measure_text(cdraw, ln, sub_font)
+        cdraw.text(
+            ((card_w - lw) // 2, y_cursor),
+            ln,
+            font=sub_font,
+            fill=(185, 230, 255, 240),
+        )
+        y_cursor += lh + 4
+
+    # Bounce scale animation for banner entrance
+    scale = 1.0
+    if bounce_animation and elapsed < 0.42:
+        scale = 0.65 + 0.35 * _ease_out_back(elapsed / 0.42)
+        scale = max(0.55, min(1.12, scale))
+
+    if abs(scale - 1.0) > 0.01:
+        sw = max(1, int(card_w * scale))
+        sh = max(1, int(card_h * scale))
+        card_img = card_img.resize((sw, sh), Image.Resampling.LANCZOS)
+    else:
+        sw, sh = card_w, card_h
+
+    target_x = (width - sw) // 2
+    target_y = int(height * (0.032 if is_portrait else 0.035))
+    canvas.alpha_composite(card_img, (max(0, target_x), max(0, target_y)))
+    return canvas
+
+
+def render_caption_overlay_rgba(
+    width: int,
+    height: int,
+    *,
+    cue: dict[str, Any],
+    active_word_idx: int,
+    word_elapsed: float,
+    caption_style: str = "bounce_pop",
+    bounce_animation: bool = True,
+    show_wow_badge: bool = True,
+    progress_ratio: float = 0.0,
+) -> Image.Image:
+    """
+    Render word-by-word animated bounce captions (Sinhala + English) onto a transparent RGBA frame.
+    """
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+
+    is_portrait = height > width
+    safe_max_w = int(width * (0.86 if is_portrait else 0.72))
+    raw_words = cue.get("words") or []
+    primary_words = [
+        {**w, "word": _clean_render_text(str(w.get("word", "")))}
+        for w in raw_words
+        if _clean_render_text(str(w.get("word", "")))
+    ]
+    primary_text = _clean_render_text(cue.get("primary_text") or "")
+    secondary_text = _clean_render_text(cue.get("secondary_text") or "")
+
+    base_size = max(32, int(width * (0.048 if is_portrait else 0.032)))
+    sec_size = max(20, int(base_size * 0.60))
+
+    primary_font = _pick_font(primary_text, base_size, bold=True)
+    sec_font = _pick_font(secondary_text, sec_size, bold=False)
+
+    # Theme palette
+    if caption_style == "neon_pill":
+        active_fill = (0, 255, 178, 255)
+        idle_fill = (255, 255, 255, 255)
+        stroke_fill = (8, 12, 22, 255)
+        box_fill = (10, 14, 28, 210)
+        box_outline = (0, 212, 255, 220)
+        sec_fill = (195, 240, 255, 245)
+    elif caption_style == "gold_cinema":
+        active_fill = (255, 209, 102, 255)
+        idle_fill = (255, 255, 255, 255)
+        stroke_fill = (16, 12, 8, 255)
+        box_fill = (14, 10, 6, 175)
+        box_outline = (255, 209, 102, 180)
+        sec_fill = (240, 232, 210, 240)
+    elif caption_style == "minimal":
+        active_fill = (110, 231, 255, 255)
+        idle_fill = (248, 250, 252, 255)
+        stroke_fill = (15, 23, 42, 255)
+        box_fill = (15, 23, 42, 140)
+        box_outline = (255, 255, 255, 65)
+        sec_fill = (226, 232, 240, 235)
+    else:  # bounce_pop
+        active_fill = (255, 230, 0, 255)
+        idle_fill = (255, 255, 255, 255)
+        stroke_fill = (0, 0, 0, 255)
+        box_fill = (0, 0, 0, 0)
+        box_outline = (0, 0, 0, 0)
+        sec_fill = (235, 245, 255, 250)
+
+    stroke_w = max(3, int(base_size * 0.11))
+
+    # Build wrapped rows of word objects
+    if not primary_words:
+        primary_words = [{"word": w} for w in primary_text.split() if w]
+
+    space_w, _ = _measure_text(draw, " ", primary_font, stroke_width=stroke_w)
+    space_w = max(10, space_w)
+
+    rows: list[list[tuple[int, str, int, int]]] = []
+    cur_row: list[tuple[int, str, int, int]] = []
+    cur_row_w = 0
+
+    for idx, wobj in enumerate(primary_words):
+        wtxt = str(wobj["word"])
+        ww, wh = _measure_text(draw, wtxt, primary_font, stroke_width=stroke_w)
+        added = ww if not cur_row else space_w + ww
+        if cur_row and cur_row_w + added > safe_max_w:
+            rows.append(cur_row)
+            cur_row = [(idx, wtxt, ww, wh)]
+            cur_row_w = ww
+        else:
+            cur_row.append((idx, wtxt, ww, wh))
+            cur_row_w += added
+    if cur_row:
+        rows.append(cur_row)
+
+    sec_lines = _wrap_text(secondary_text, sec_font, safe_max_w, draw)[:2] if secondary_text else []
+
+    row_gap = 14
+    total_h = sum(max((h for _, _, _, h in r), default=base_size) for r in rows) + max(0, len(rows) - 1) * row_gap
+    sec_h = 0
+    if sec_lines:
+        sec_h = 14 + sum(_measure_text(draw, ln, sec_font, stroke_width=2)[1] + 6 for ln in sec_lines)
+
+    # Calculate max row width for optional frosted card background
+    max_row_w = 0
+    for r in rows:
+        rw = sum(w for _, _, w, _ in r) + max(0, len(r) - 1) * space_w
+        max_row_w = max(max_row_w, rw)
+    for ln in sec_lines:
+        sw, _ = _measure_text(draw, ln, sec_font, stroke_width=2)
+        max_row_w = max(max_row_w, sw)
+
+    anchor_y = int(height * (0.71 if is_portrait else 0.77))
+    block_top = anchor_y - (total_h + sec_h) // 2
+
+    if box_fill[3] > 0 and max_row_w > 0:
+        pad_x, pad_y = 28, 18
+        bx1 = max(12, (width - max_row_w) // 2 - pad_x)
+        by1 = max(12, block_top - pad_y)
+        bx2 = min(width - 12, (width + max_row_w) // 2 + pad_x)
+        by2 = min(height - 24, block_top + total_h + sec_h + pad_y)
+        draw.rounded_rectangle([(bx1, by1), (bx2, by2)], radius=24, fill=box_fill, outline=box_outline, width=2)
+
+    # Draw primary rows word-by-word so the active word pops/bounces smoothly
+    y_cursor = block_top
+    for r in rows:
+        row_w = sum(w for _, _, w, _ in r) + max(0, len(r) - 1) * space_w
+        row_h = max((h for _, _, _, h in r), default=base_size)
+        x_cursor = (width - row_w) // 2
+
+        for idx, wtxt, ww, wh in r:
+            is_active = idx == active_word_idx
+            fill_color = active_fill if is_active else idle_fill
+
+            if is_active and bounce_animation:
+                scale = _word_bounce_scale(word_elapsed, enabled=True)
+                pop_pad = 16
+                w_img = Image.new("RGBA", (ww + pop_pad * 2, wh + pop_pad * 2), (0, 0, 0, 0))
+                w_draw = ImageDraw.Draw(w_img)
+
+                if caption_style == "neon_pill":
+                    w_draw.rounded_rectangle(
+                        [(2, 2), (ww + pop_pad * 2 - 3, wh + pop_pad * 2 - 3)],
+                        radius=14,
+                        fill=(255, 65, 130, 235),
+                    )
+                    w_fill = (255, 255, 255, 255)
+                else:
+                    w_fill = fill_color
+
+                # Subtle shadow + crisp stroke
+                w_draw.text(
+                    (pop_pad + 3, pop_pad + 4),
+                    wtxt,
+                    font=primary_font,
+                    fill=(0, 0, 0, 190),
+                    stroke_width=stroke_w,
+                    stroke_fill=(0, 0, 0, 220),
+                )
+                w_draw.text(
+                    (pop_pad, pop_pad),
+                    wtxt,
+                    font=primary_font,
+                    fill=w_fill,
+                    stroke_width=stroke_w,
+                    stroke_fill=stroke_fill,
+                )
+
+                sw = max(1, int(w_img.width * scale))
+                sh = max(1, int(w_img.height * scale))
+                scaled = w_img.resize((sw, sh), Image.Resampling.LANCZOS)
+                bounce_lift = int((scale - 1.0) * 32)
+                px = x_cursor + (ww - sw) // 2
+                py = y_cursor + (wh - sh) // 2 - max(0, bounce_lift)
+                canvas.alpha_composite(scaled, (max(0, px), max(0, py)))
+            else:
+                draw.text(
+                    (x_cursor + 3, y_cursor + 4),
+                    wtxt,
+                    font=primary_font,
+                    fill=(0, 0, 0, 175),
+                    stroke_width=stroke_w,
+                    stroke_fill=(0, 0, 0, 200),
+                )
+                draw.text(
+                    (x_cursor, y_cursor),
+                    wtxt,
+                    font=primary_font,
+                    fill=fill_color,
+                    stroke_width=stroke_w,
+                    stroke_fill=stroke_fill,
+                )
+
+            x_cursor += ww + space_w
+        y_cursor += row_h + row_gap
+
+    # Secondary translation/English caption line
+    if sec_lines:
+        y_cursor += 4
+        for ln in sec_lines:
+            lw, lh = _measure_text(draw, ln, sec_font, stroke_width=2)
+            draw.text(
+                ((width - lw) // 2, y_cursor),
+                ln,
+                font=sec_font,
+                fill=sec_fill,
+                stroke_width=3,
+                stroke_fill=(0, 0, 0, 235),
+            )
+            y_cursor += lh + 6
+
+    # Retention progress bar at bottom edge
+    if show_wow_badge:
+        bar_h = 8
+        bar_y = height - bar_h
+        draw.rectangle([(0, bar_y), (width, height)], fill=(255, 255, 255, 40))
+        fill_w = max(0, min(width, int(width * max(0.0, min(1.0, progress_ratio)))))
+        if fill_w > 0:
+            draw.rectangle([(0, bar_y), (fill_w, height)], fill=(255, 205, 0, 240))
+
+    return canvas
+
+
+def build_progress_overlay_only(width: int, height: int, progress_ratio: float) -> Image.Image:
+    """Lightweight bottom progress bar overlay when no spoken caption cue is active."""
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    bar_h = 8
+    bar_y = height - bar_h
+    draw.rectangle([(0, bar_y), (width, height)], fill=(255, 255, 255, 40))
+    fill_w = max(0, min(width, int(width * max(0.0, min(1.0, progress_ratio)))))
+    if fill_w > 0:
+        draw.rectangle([(0, bar_y), (fill_w, height)], fill=(255, 205, 0, 240))
+    return canvas
+
+
+def render_sinhala_test_card(out_path: str, sample_text: str) -> dict[str, Any]:
+    """Utility to test Sinhala font rendering + libraqm status and write a sample PNG."""
+    img = Image.new("RGBA", (1080, 360), (16, 20, 34, 255))
+    draw = ImageDraw.Draw(img)
+    font = _pick_font(sample_text, 48, bold=True)
+    w, h = _measure_text(draw, sample_text, font, stroke_width=4)
+    draw.text(
+        ((1080 - w) // 2, (360 - h) // 2),
+        sample_text,
+        font=font,
+        fill=(255, 230, 0, 255),
+        stroke_width=4,
+        stroke_fill=(0, 0, 0, 255),
+    )
+    img.save(out_path)
+    return {
+        "raqm_enabled": is_raqm_enabled(),
+        "font_used": settings.sinhala_font_bold,
+        "output_path": out_path,
+    }

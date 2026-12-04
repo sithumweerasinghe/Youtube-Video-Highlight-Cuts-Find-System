@@ -1,0 +1,72 @@
+body {
+  font-family: 'Inter', 'Noto Sans Sinhala', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(245, 158, 11, 0.08), transparent 36%),
+    radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.07), transparent 40%);
+}
+
+.sinhala-text {
+  font-family: 'Noto Sans Sinhala', 'Sinhala Sangam MN', 'Sinhala MN', sans-serif;
+  line-height: 1.55;
+}
+
+.glass-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 45px rgba(2, 6, 23, 0.45);
+}
+
+.ratio-btn,
+.style-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  transition: all 0.16s ease;
+  cursor: pointer;
+}
+
+.ratio-btn:hover,
+.style-btn:hover {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.ratio-btn.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+}
+
+.style-btn.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+}
+
+.ratio-box {
+  display: inline-block;
+  border: 2px solid #cbd5e1;
+  border-radius: 3px;
+}
+
+.ratio-btn.active .ratio-box {
+  border-color: #fbbf24;
+}
+
+.hook-card {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(51, 65, 85, 0.75);
+  transition: border-color 0.18s ease, transform 0.15s ease;
+}
+
+.hook-card.selected {
+  border-color: rgba(245, 158, 11, 0.85);
+  background: rgba(30, 41, 59, 0.68);
+}

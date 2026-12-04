@@ -1,0 +1,86 @@
+"""Pydantic schemas and editing option enums for Video AutoCut."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field
+
+
+class AspectRatio(str, Enum):
+    PORTRAIT = "9:16"
+    LANDSCAPE = "16:9"
+    SQUARE = "1:1"
+    ORIGINAL = "original"
+
+
+class CropMode(str, Enum):
+    SMART_FACE = "smart_face"
+    BLUR_FIT = "blur_fit"
+    CENTER_CROP = "center_crop"
+
+
+class CaptionLanguage(str, Enum):
+    BILINGUAL = "bilingual"
+    SINHALA = "sinhala"
+    ENGLISH = "english"
+    AUTO_WHISPER = "auto_whisper"
+
+
+class CaptionStyle(str, Enum):
+    BOUNCE_POP = "bounce_pop"
+    NEON_PILL = "neon_pill"
+    GOLD_CINEMA = "gold_cinema"
+    MINIMAL = "minimal"
+
+
+class AnalyzeVideoRequest(BaseModel):
+    video_url: str = Field(..., min_length=5, description="YouTube video URL")
+    min_seconds: int = Field(default=10, ge=5, le=180)
+    max_hooks: int = Field(default=10, ge=1, le=25)
+    use_whisper_fallback: bool = Field(
+        default=True,
+        description="If YouTube captions are unavailable, extract audio-only track and transcribe via faster-whisper",
+    )
+
+
+class UpdateHookRequest(BaseModel):
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    hook_en: Optional[str] = None
+    hook_si: Optional[str] = None
+    wow_factor_en: Optional[str] = None
+    wow_factor_si: Optional[str] = None
+    caption_en: Optional[str] = None
+    caption_si: Optional[str] = None
+    is_selected: Optional[bool] = None
+
+
+class RenderClipsRequest(BaseModel):
+    video_id: int
+    hook_ids: list[int] = Field(..., min_length=1, description="Database hook IDs to download & edit")
+    aspect_ratio: AspectRatio = AspectRatio.PORTRAIT
+    crop_mode: CropMode = CropMode.SMART_FACE
+    caption_language: CaptionLanguage = CaptionLanguage.BILINGUAL
+    caption_style: CaptionStyle = CaptionStyle.BOUNCE_POP
+    bounce_animation: bool = True
+    show_hook_banner: bool = True
+    show_wow_badge: bool = True
+    auto_cut_silence: bool = True
+    scene_detect: bool = True
+    download_full_video: bool = Field(
+        default=False,
+        description="Default False: download ONLY selected clip sections via yt-dlp --download-sections",
+    )
+    quality_height: int = Field(default=1080, ge=360, le=2160)
+
+
+class JobResponse(BaseModel):
+    job_id: str
+    video_id: Optional[int] = None
+    status: str
+    progress: int
+    message: str
+    result: Optional[dict[str, Any]] = None
+    error: Optional[str] = None

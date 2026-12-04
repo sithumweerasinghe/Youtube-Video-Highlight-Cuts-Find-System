@@ -1,0 +1,98 @@
+"""Command-line interface for Video AutoCut (analyze YouTube URL -> JSON + MySQL -> clip & edit)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import uuid
+
+from app import database as db
+from app.models import AspectRatio, CaptionLanguage, CaptionStyle, CropMode, RenderClipsRequest
+from app.services.pipeline import analyze_youtube_video_pipeline, render_selected_clips_pipeline
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Video AutoCut CLI — Extract viral wow hooks, download selected sections only, and edit with Sinhala/EN bounce captions."
+    )
+    parser.add_argument("--url", required=True, help="YouTube video URL")
+    parser.add_argument("--min-seconds", type=int, default=10, help="Minimum hook duration in seconds")
+    parser.add_argument("--max-hooks", type=int, default=10, help="Max hooks to extract")
+    parser.add_argument(
+        "--top-clips",
+        type=int,
+        default=3,
+        help="Automatically select and render top N hooks (0 = analyze only)",
+    )
+    parser.add_argument(
+        "--aspect-ratio",
+        choices=[a.value for a in AspectRatio],
+        default="9:16",
+        help="Output video aspect ratio",
+    )
+    parser.add_argument(
+        "--crop-mode",
+        choices=[c.value for c in CropMode],
+        default="smart_face",
+        help="Framing mode for portrait/square output",
+    )
+    parser.add_argument(
+        "--caption-lang",
+        choices=[c.value for c in CaptionLanguage],
+        default="bilingual",
+        help="Caption language mode",
+    )
+    parser.add_argument(
+        "--caption-style",
+        choices=[c.value for c in CaptionStyle],
+        default="bounce_pop",
+        help="Caption visual design",
+    )
+    parser.add_argument("--no-bounce", action="store_true", help="Disable bounce animation")
+    parser.add_argument("--no-hook-banner", action="store_true", help="Disable top hook card")
+    parser.add_argument("--no-autocut", action="store_true", help="Disable auto-editor silence trimming")
+    parser.add_argument("--full-download", action="store_true", help="Download full video instead of clip sections")
+
+    args = parser.parse_args()
+
+    print(f"[1/2] Analyzing video: {args.url}")
+    analysis = analyze_youtube_video_pipeline(
+        video_url=args.url,
+        min_seconds=args.min_seconds,
+        max_hooks=args.max_hooks,
+        progress_cb=lambda pct, msg: print(f"  [{pct:3d}%] {msg}"),
+    )
+    video = analysis["video"]
+    hooks = video["hooks"]
+    print(f"Saved JSON -> {analysis['hooks_json_path']}")
+    print(f"Saved DB   -> video_id={analysis['video_id']}, extracted {len(hooks)} hooks")
+
+    if args.top_clips <= 0 or not hooks:
+        print(json.dumps({"video_id": analysis["video_id"], "hooks_count": len(hooks)}, indent=2))
+        return
+
+    chosen_hooks = hooks[: args.top_clips]
+    hook_ids = [int(h["id"]) for h in chosen_hooks]
+    print(f"[2/2] Rendering {len(hook_ids)} selected clip(s) ({args.aspect_ratio}, {args.caption_lang})...")
+
+    job_id = f"cli_{uuid.uuid4().hex[:10]}"
+    db.create_job(job_id, "render", video_id=analysis["video_id"], message="CLI render job")
+
+    req = RenderClipsRequest(
+        video_id=analysis["video_id"],
+        hook_ids=hook_ids,
+        aspect_ratio=AspectRatio(args.aspect_ratio),
+        crop_mode=CropMode(args.crop_mode),
+        caption_language=CaptionLanguage(args.caption_lang),
+        caption_style=CaptionStyle(args.caption_style),
+        bounce_animation=not args.no_bounce,
+        show_hook_banner=not args.no_hook_banner,
+        auto_cut_silence=not args.no_autocut,
+        download_full_video=args.full_download,
+    )
+    res = render_selected_clips_pipeline(req, job_id=job_id)
+    print(json.dumps(res, ensure_ascii=False, indent=2, default=str))
+
+
+if __name__ == "__main__":
+    main()
