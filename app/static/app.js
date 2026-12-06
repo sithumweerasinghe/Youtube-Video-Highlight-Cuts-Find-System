@@ -12,6 +12,8 @@ const state = {
   captionStyle: "bounce_pop",
   captionFont: "modern_sans",
   captionScale: 1.0,
+  brollStyle: "smart_mix",
+  plannedBrollMoments: [],
   pollTimers: {},
   previewWordIdx: 1,
 };
@@ -125,6 +127,8 @@ function switchSubtab(subName) {
   });
   el("subtabFraming").classList.toggle("hidden", subName !== "framing");
   el("subtabCaptions").classList.toggle("hidden", subName !== "captions");
+  el("subtabBroll").classList.toggle("hidden", subName !== "broll");
+  el("subtabAudio").classList.toggle("hidden", subName !== "audio");
   el("subtabEffects").classList.toggle("hidden", subName !== "effects");
 }
 
@@ -342,6 +346,8 @@ async function loadVideo(videoId) {
   state.currentVideo = video;
   state.selectedHookIds.clear();
   state.previewHookId = null;
+  state.plannedBrollMoments = [];
+  renderBrollMomentsList();
 
   const hooks = video.hooks || [];
   hooks.forEach((h) => {
@@ -810,6 +816,19 @@ el("renderBtn").addEventListener("click", async () => {
         transitions: el("toggleTransitions").checked,
         auto_cut_silence: el("toggleAutoCut").checked,
         scene_detect: el("toggleSceneDetect").checked,
+        smart_end_snap: el("toggleSmartEndSnap").checked,
+        voice_enhance: el("toggleVoiceEnhance").checked,
+        bg_music: el("bgMusicSelect").value,
+        bg_music_volume: Number(el("bgMusicVolRange").value || 0.12),
+        sfx_enabled: el("toggleSfxMaster").checked,
+        sfx_intro_whoosh: el("toggleSfxIntro").checked,
+        sfx_transition_whoosh: el("toggleSfxTransition").checked,
+        sfx_caption_pop: el("toggleSfxPop").checked,
+        sfx_hook_chime: el("toggleSfxChime").checked,
+        sfx_volume: Number(el("sfxVolRange").value || 0.28),
+        auto_broll: el("toggleAutoBroll").checked,
+        broll_style: state.brollStyle,
+        broll_moments: state.plannedBrollMoments.length ? state.plannedBrollMoments : null,
         download_full_video: !el("togglePartialOnly").checked,
       }),
     });
@@ -871,5 +890,171 @@ el("mergeReelBtn").addEventListener("click", async () => {
 
 el("refreshHistoryBtn").addEventListener("click", loadRecentVideos);
 
+async function loadAudioLibrary() {
+  try {
+    const lib = await apiFetch("/api/audio/library");
+    const sel = el("bgMusicSelect");
+    const curVal = sel.value;
+    sel.innerHTML = (lib.music_presets || [])
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
+      .join("");
+    if (curVal && Array.from(sel.options).some((o) => o.value === curVal)) {
+      sel.value = curVal;
+    }
+  } catch {}
+}
+
+el("bgMusicVolRange").addEventListener("input", (e) => {
+  el("bgMusicVolVal").textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+});
+el("sfxVolRange").addEventListener("input", (e) => {
+  el("sfxVolVal").textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+});
+el("toggleSfxMaster").addEventListener("change", (e) => {
+  const grid = el("sfxControlsGrid");
+  if (grid) grid.classList.toggle("hidden", !e.target.checked);
+});
+
+function playAudioPreviewUrl(url) {
+  const player = el("studioAudioPreviewPlayer");
+  if (!player) return;
+  player.src = url;
+  player.currentTime = 0;
+  player.play().catch((err) => showToast("Audio preview blocked: " + err.message, "error"));
+}
+
+el("previewMusicBtn").addEventListener("click", () => {
+  const track = el("bgMusicSelect").value;
+  if (!track || track === "none") {
+    showToast("Select a background music track first", "info");
+    return;
+  }
+  playAudioPreviewUrl(`/api/audio/preview/music/${encodeURIComponent(track)}`);
+});
+
+document.querySelectorAll(".preview-sfx-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    playAudioPreviewUrl(`/api/audio/preview/sfx/${encodeURIComponent(btn.dataset.sfx)}`);
+  });
+});
+
+el("uploadMusicInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch("/api/audio/upload-music", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    await loadAudioLibrary();
+    el("bgMusicSelect").value = data.id;
+    showToast(`Uploaded "${data.id}" ✓`, "success");
+  } catch (err) {
+    showToast("Upload error: " + err.message, "error");
+  } finally {
+    e.target.value = "";
+  }
+});
+
 loadHealth();
 loadRecentVideos();
+loadAudioLibrary();
+
+document.querySelectorAll(".broll-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".broll-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.brollStyle = btn.dataset.broll;
+  });
+});
+
+function renderBrollMomentsList() {
+  const box = el("brollMomentsList");
+  if (!box) return;
+  if (!state.plannedBrollMoments.length) {
+    box.innerHTML = `<p class="text-[11px] text-slate-500">No moments planned yet. Click <strong>Plan Moments</strong> or leave Auto AI Visual B-Roll enabled.</p>`;
+    return;
+  }
+  box.innerHTML = state.plannedBrollMoments
+    .map(
+      (m, idx) => `
+    <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2 text-[11px]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-amber-300">${Number(m.start).toFixed(1)}s → ${Number(m.end).toFixed(1)}s • ${escapeHtml(m.topic_en)} ${m.topic_si ? "(" + escapeHtml(m.topic_si) + ")" : ""}</span>
+        <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(m.layout || "full_cutaway")}</span>
+      </div>
+      <p class="text-slate-300 leading-snug"><strong class="text-sky-300">Google Flow Prompt:</strong> ${escapeHtml(m.flow_prompt)}</p>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="button" data-idx="${idx}" class="copy-flow-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Copy for Google Flow
+        </button>
+        <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition">
+          ${m.custom_media ? "Flow Clip Attached ✓" : "Attach Flow MP4 / Img"}
+          <input type="file" accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp" data-idx="${idx}" class="attach-flow-input hidden" />
+        </label>
+      </div>
+    </div>`
+    )
+    .join("");
+
+  box.querySelectorAll(".copy-flow-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const m = state.plannedBrollMoments[Number(btn.dataset.idx)];
+      if (!m) return;
+      try {
+        await navigator.clipboard.writeText(m.flow_prompt || m.search_query || "");
+        showToast("Google Flow prompt copied ✓", "success");
+      } catch {
+        showToast("Copy prompt: " + (m.flow_prompt || ""), "info");
+      }
+    });
+  });
+
+  box.querySelectorAll(".attach-flow-input").forEach((inp) => {
+    inp.addEventListener("change", async (e) => {
+      const idx = Number(e.target.dataset.idx);
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const res = await fetch("/api/broll/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        state.plannedBrollMoments[idx].custom_media = data.filename;
+        renderBrollMomentsList();
+        showToast("Google Flow clip attached ✓", "success");
+      } catch (err) {
+        showToast("Upload error: " + err.message, "error");
+      }
+    });
+  });
+}
+
+el("planBrollBtn").addEventListener("click", async () => {
+  if (!state.currentVideo) return;
+  const hook = getPreviewHook();
+  if (!hook) return;
+  const btn = el("planBrollBtn");
+  btn.disabled = true;
+  btn.textContent = "Planning...";
+  try {
+    const res = await apiFetch("/api/broll/plan", {
+      method: "POST",
+      body: JSON.stringify({
+        video_id: Number(state.currentVideo.id),
+        hook_id: Number(hook.id),
+        max_moments: 5,
+      }),
+    });
+    state.plannedBrollMoments = res.broll_moments || [];
+    renderBrollMomentsList();
+    showToast(`Planned ${state.plannedBrollMoments.length} AI B-roll moment(s)!`, "success");
+  } catch (err) {
+    showToast("B-roll plan error: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Plan Moments";
+  }
+});

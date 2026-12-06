@@ -72,6 +72,38 @@ class UpdateHookRequest(BaseModel):
     is_selected: Optional[bool] = None
 
 
+class BackgroundMusicPreset(str, Enum):
+    NONE = "none"
+    AMBIENT_PODCAST = "ambient_podcast"
+    CHILL_LOFI = "chill_lofi"
+    CINEMATIC_STORY = "cinematic_story"
+
+
+class BrollStyle(str, Enum):
+    SMART_MIX = "smart_mix"
+    PIP_CARD = "pip_card"
+    FULL_CUTAWAY = "full_cutaway"
+    SPLIT_SCREEN = "split_screen"
+
+
+class BrollMomentInput(BaseModel):
+    id: int = 1
+    start: float
+    end: float
+    topic_en: str = ""
+    topic_si: str = ""
+    search_query: str = ""
+    flow_prompt: str = ""
+    layout: str = "full_cutaway"
+    custom_media: Optional[str] = None
+
+
+class PlanBrollRequest(BaseModel):
+    video_id: int
+    hook_id: int
+    max_moments: int = Field(default=5, ge=1, le=8)
+
+
 class RenderClipsRequest(BaseModel):
     video_id: int
     hook_ids: list[int] = Field(..., min_length=1, description="Database hook IDs to download & edit")
@@ -88,6 +120,19 @@ class RenderClipsRequest(BaseModel):
     transitions: bool = True
     auto_cut_silence: bool = True
     scene_detect: bool = True
+    smart_end_snap: bool = True
+    voice_enhance: bool = False
+    bg_music: str = "none"
+    bg_music_volume: float = Field(default=0.12, ge=0.0, le=0.6)
+    sfx_enabled: bool = False
+    sfx_intro_whoosh: bool = False
+    sfx_transition_whoosh: bool = False
+    sfx_caption_pop: bool = False
+    sfx_hook_chime: bool = False
+    sfx_volume: float = Field(default=0.28, ge=0.0, le=1.0)
+    auto_broll: bool = True
+    broll_style: BrollStyle = BrollStyle.SMART_MIX
+    broll_moments: Optional[list[BrollMomentInput]] = None
     download_full_video: bool = Field(
         default=False,
         description="Default False: download ONLY selected clip sections via yt-dlp --download-sections",

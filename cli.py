@@ -7,7 +7,7 @@ import json
 import uuid
 
 from app import database as db
-from app.models import AspectRatio, CaptionFont, CaptionLanguage, CaptionPosition, CaptionStyle, CropMode, RenderClipsRequest
+from app.models import AspectRatio, BrollStyle, CaptionFont, CaptionLanguage, CaptionPosition, CaptionStyle, CropMode, RenderClipsRequest
 from app.services.pipeline import analyze_youtube_video_pipeline, render_selected_clips_pipeline
 
 
@@ -65,6 +65,14 @@ def main() -> None:
     parser.add_argument("--hook-banner", action="store_true", help="Enable optional top hook card (disabled by default)")
     parser.add_argument("--no-transitions", action="store_true", help="Disable smooth intro/scene/outro transitions")
     parser.add_argument("--no-autocut", action="store_true", help="Disable auto-editor silence trimming")
+    parser.add_argument("--voice-enhance", action="store_true", help="Enable optional podcast voice EQ/denoise (off by default)")
+    parser.add_argument("--bg-music", default="none", help="Optional custom uploaded audio filename (disabled by default)")
+    parser.add_argument("--bg-music-volume", type=float, default=0.12, help="Custom background audio volume (0.0 - 0.6)")
+    parser.add_argument("--sfx", action="store_true", help="Enable optional sound effects (off by default)")
+    parser.add_argument("--sfx-volume", type=float, default=0.28, help="SFX volume (0.0 - 1.0)")
+    parser.add_argument("--no-smart-end", action="store_true", help="Disable complete-sentence end snapping")
+    parser.add_argument("--no-broll", action="store_true", help="Disable AI visual B-roll cutaways")
+    parser.add_argument("--broll-style", choices=[b.value for b in BrollStyle], default="smart_mix", help="B-roll animation layout")
     parser.add_argument("--full-download", action="store_true", help="Download full video instead of clip sections")
 
     args = parser.parse_args()
@@ -106,6 +114,14 @@ def main() -> None:
         show_hook_banner=args.hook_banner,
         transitions=not args.no_transitions,
         auto_cut_silence=not args.no_autocut,
+        smart_end_snap=not args.no_smart_end,
+        voice_enhance=args.voice_enhance,
+        bg_music=args.bg_music,
+        bg_music_volume=args.bg_music_volume,
+        sfx_enabled=args.sfx,
+        sfx_volume=args.sfx_volume,
+        auto_broll=not args.no_broll,
+        broll_style=BrollStyle(args.broll_style),
         download_full_video=args.full_download,
     )
     res = render_selected_clips_pipeline(req, job_id=job_id)

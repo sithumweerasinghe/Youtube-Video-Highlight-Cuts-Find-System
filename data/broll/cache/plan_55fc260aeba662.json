@@ -1,0 +1,50 @@
+[
+  {
+    "id": 1,
+    "start": 4.72,
+    "end": 7.5,
+    "topic_en": "Circuit Simplification",
+    "topic_si": "පරිපථ සරල කිරීම",
+    "search_query": "logic gates circuit diagram",
+    "wiki_entity": "Logic gate",
+    "reference_type": "scene",
+    "flow_prompt": "Photorealistic close-up of a complex electronic circuit board with glowing logic gates and microchips.",
+    "layout": "full_cutaway"
+  },
+  {
+    "id": 2,
+    "start": 23.89,
+    "end": 26.89,
+    "topic_en": "Logic Gates",
+    "topic_si": "ලොජික් ගේට්ටු",
+    "search_query": "logic gates electronics",
+    "wiki_entity": "Logic gate",
+    "reference_type": "scene",
+    "flow_prompt": "Photorealistic rendering of electronic logic gate symbols and integrated circuits on a blue printed circuit board.",
+    "layout": "full_cutaway"
+  },
+  {
+    "id": 3,
+    "start": 29.82,
+    "end": 33.02,
+    "topic_en": "Circuit Cost and Space",
+    "topic_si": "පිරිවැය සහ ඉඩ",
+    "search_query": "microchip semiconductor manufacturing",
+    "wiki_entity": "Integrated circuit",
+    "reference_type": "scene",
+    "flow_prompt": "Photorealistic macro shot of a computer processor microchip silicon wafer with intricate circuitry.",
+    "layout": "full_cutaway"
+  },
+  {
+    "id": 4,
+    "start": 33.92,
+    "end": 37.12,
+    "topic_en": "Electricity and Power",
+    "topic_si": "විදුලිය සහ ශක්තිය",
+    "search_query": "electricity power flow tech",
+    "wiki_entity": "Electric power",
+    "reference_type": "scene",
+    "flow_prompt": "Cinematic glowing electrical currents flowing through a high-tech microscopic circuit network.",
+    "layout": "full_cutaway"
+  }
+]

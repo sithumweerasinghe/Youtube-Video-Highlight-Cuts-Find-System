@@ -181,6 +181,7 @@ def render_selected_clips_pipeline(
                 int(hook["end_seconds"]),
                 quality_height=req.quality_height,
                 full_video_path=full_video_path if req.download_full_video else None,
+                extra_tail_seconds=5 if req.smart_end_snap else 0,
             )
             db.update_rendered_clip(clip_id, raw_clip_path=str(raw_path))
 
@@ -208,6 +209,19 @@ def render_selected_clips_pipeline(
                 transitions=req.transitions,
                 auto_cut_silence=req.auto_cut_silence,
                 scene_detect=req.scene_detect,
+                smart_end_snap=req.smart_end_snap,
+                voice_enhance=req.voice_enhance,
+                bg_music=req.bg_music,
+                bg_music_volume=req.bg_music_volume,
+                sfx_enabled=req.sfx_enabled,
+                sfx_intro_whoosh=req.sfx_intro_whoosh,
+                sfx_transition_whoosh=req.sfx_transition_whoosh,
+                sfx_caption_pop=req.sfx_caption_pop,
+                sfx_hook_chime=req.sfx_hook_chime,
+                sfx_volume=req.sfx_volume,
+                auto_broll=req.auto_broll,
+                broll_style=req.broll_style.value,
+                broll_moments=[m.model_dump() for m in req.broll_moments] if req.broll_moments else None,
                 progress_cb=_clip_progress,
             )
 

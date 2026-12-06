@@ -361,17 +361,24 @@ def download_clip_section(
     *,
     quality_height: int = 1080,
     full_video_path: Optional[str] = None,
+    extra_tail_seconds: int = 5,
 ) -> Path:
-    """Download ONLY the selected section [start_seconds, end_seconds] without downloading the full video."""
+    """
+    Download ONLY the selected section [start_seconds, end_seconds + extra_tail_seconds]
+    without downloading the full video. Keeps extra trailing seconds so smart sentence-end
+    snapping can finish the speaker's final thought cleanly.
+    """
     if end_seconds <= start_seconds:
         raise ValueError(f"Invalid clip bounds: {start_seconds} >= {end_seconds}")
 
-    out_path = settings.downloads_dir / f"{youtube_id}_hook{hook_index}_{start_seconds}_{end_seconds}.mp4"
+    tail = max(0, int(extra_tail_seconds))
+    tail_tag = f"_t{tail}" if tail > 0 else ""
+    out_path = settings.downloads_dir / f"{youtube_id}_hook{hook_index}_{start_seconds}_{end_seconds}{tail_tag}.mp4"
     if out_path.exists() and out_path.stat().st_size > 10_000:
         return out_path
 
     ffmpeg_bin = settings.ffmpeg_bin
-    target_duration = end_seconds - start_seconds
+    target_duration = (end_seconds - start_seconds) + tail
 
     # If user explicitly opted to use an already-downloaded full source video, slice locally
     if full_video_path and Path(full_video_path).exists():
@@ -399,10 +406,10 @@ def download_clip_section(
         subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return out_path
 
-    # Pad section by 1 second before/after for clean keyframe recovery, then trim accurately
+    # Pad section by 1 second before and +1s after requested window+tail for clean keyframes
     pad_before = min(1, start_seconds)
     dl_start = max(0, start_seconds - pad_before)
-    dl_end = end_seconds + 1
+    dl_end = end_seconds + tail + 1
 
     raw_section_tmpl = str(settings.temp_dir / f"{youtube_id}_raw_h{hook_index}_{start_seconds}_{end_seconds}.%(ext)s")
     for leftover in settings.temp_dir.glob(f"{youtube_id}_raw_h{hook_index}_{start_seconds}_{end_seconds}.*"):

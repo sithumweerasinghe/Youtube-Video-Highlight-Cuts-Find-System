@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -17,8 +18,13 @@ from app.config import settings
 FALLBACK_GEMINI_MODELS = [
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
     "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
 ]
+
+_TRANSIENT_STATUS_CODES = {404, 429, 500, 502, 503, 504}
 
 
 def _generate_with_model_fallback(
@@ -26,26 +32,68 @@ def _generate_with_model_fallback(
     *,
     contents: Any,
     config: types.GenerateContentConfig,
+    prefer_lite: bool = False,
+    thinking_budget: Optional[int] = None,
 ) -> Any:
-    """Call Gemini generate_content with fallback if configured model returns 404 NOT_FOUND."""
+    """
+    Call Gemini generate_content with short retries, optional Flash-Lite routing for
+    low-cost structured tasks, optional thinking budget cap, and automatic model fallback.
+    """
+    raw_order = (
+        [settings.gemini_fast_model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", settings.gemini_model, *FALLBACK_GEMINI_MODELS]
+        if prefer_lite
+        else [settings.gemini_model, *FALLBACK_GEMINI_MODELS]
+    )
     candidates: list[str] = []
-    for m in [settings.gemini_model, *FALLBACK_GEMINI_MODELS]:
+    for m in raw_order:
         if m and m not in candidates:
             candidates.append(m)
 
     last_err: Optional[Exception] = None
-    for model_name in candidates:
-        try:
-            return client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=config,
-            )
-        except genai_errors.ClientError as exc:
-            last_err = exc
-            if getattr(exc, "code", None) == 404:
-                continue
-            raise
+    for idx, model_name in enumerate(candidates):
+        attempts = 2 if idx == 0 else 1
+        use_thinking_cfg = (
+            thinking_budget is not None
+            and "lite" not in model_name.lower()
+            and getattr(config, "thinking_config", None) is None
+        )
+        req_config = (
+            config.model_copy(update={"thinking_config": types.ThinkingConfig(thinking_budget=thinking_budget)})
+            if use_thinking_cfg
+            else config
+        )
+        for attempt in range(attempts):
+            try:
+                return client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=req_config,
+                )
+            except genai_errors.APIError as exc:
+                last_err = exc
+                code = getattr(exc, "code", None)
+                if code == 400 and use_thinking_cfg:
+                    # Retry same model without ThinkingConfig if model rejects thinking_budget
+                    req_config = config
+                    use_thinking_cfg = False
+                    try:
+                        return client.models.generate_content(
+                            model=model_name,
+                            contents=contents,
+                            config=req_config,
+                        )
+                    except genai_errors.APIError as inner_exc:
+                        last_err = inner_exc
+                        code = getattr(inner_exc, "code", None)
+                if code == 404:
+                    break  # Skip immediately to next model
+                if code in _TRANSIENT_STATUS_CODES:
+                    if attempt + 1 < attempts:
+                        time.sleep(1.5)
+                        continue
+                    time.sleep(0.5)
+                    break  # Fall back to next available Flash model
+                raise
     if last_err:
         raise last_err
     raise RuntimeError("No Gemini model candidates available.")
@@ -129,6 +177,22 @@ def _extract_json_text(raw_text: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def _compact_transcript_for_llm(transcript_text: str) -> str:
+    """Deduplicate consecutive repeated YouTube auto-caption lines to cut LLM token cost cleanly."""
+    compacted: list[str] = []
+    prev_body = ""
+    for raw_line in transcript_text.splitlines():
+        line = " ".join(raw_line.split()).strip()
+        if not line:
+            continue
+        body = re.sub(r"^\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*", "", line).strip().lower()
+        if body and body == prev_body:
+            continue
+        prev_body = body
+        compacted.append(line)
+    return "\n".join(compacted)
+
+
 def extract_wow_hooks(
     *,
     video_url: str,
@@ -145,12 +209,15 @@ def extract_wow_hooks(
     if not transcript_text.strip():
         raise ValueError("Transcript text is empty; cannot extract wow hooks.")
 
+    compact_transcript = _compact_transcript_for_llm(transcript_text) or transcript_text
+
     prompt = f"""
 You are a short-form video editor and viral hook strategist for TikTok, Reels, and Shorts.
 
 Analyze the transcript below (which may be in Sinhala, English, or mixed Sinhala-English) and extract up to {max_hooks} of the strongest "hook" / "wow" moments:
 - Bold claims, surprising facts, funny reactions, plot twists, emotional peaks, common mistakes, or sharp "aha!" takeaways.
 - Every clip MUST be at least {min_seconds} seconds long (end_seconds - start_seconds >= {min_seconds}).
+- Always set each clip's `end` timestamp AFTER the speaker finishes their complete sentence or thought (add 1-2 seconds of breathing room after the final word so the clip never cuts off mid-sentence).
 - Use exact timestamps from the transcript whenever available.
 - If the transcript is noisy, garbled, or lacks exact timestamps, pick the closest reasonable candidate windows and set "confidence": "low" instead of inventing fake quotes.
 - Provide BOTH Sinhala (සිංහල) and English for hooks, wow factors, summaries, and captions.
@@ -163,7 +230,7 @@ Video Metadata:
 - Target Max Hooks: {max_hooks}
 
 Transcript:
-{transcript_text}
+{compact_transcript}
 """.strip()
 
     client = _build_client()
@@ -175,6 +242,7 @@ Transcript:
             response_schema=WowHooksResponseSchema,
             temperature=0.3,
         ),
+        thinking_budget=256,
     )
 
     data = _extract_json_text(response.text)
@@ -274,6 +342,8 @@ Segments JSON:
                 response_schema=CaptionsResponseSchema,
                 temperature=0.2,
             ),
+            prefer_lite=True,
+            thinking_budget=0,
         )
         parsed = _extract_json_text(resp.text)
         by_idx = {int(c["idx"]): c for c in parsed.get("captions", [])}

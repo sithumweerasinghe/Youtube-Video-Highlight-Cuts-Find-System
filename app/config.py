@@ -19,6 +19,7 @@ class Settings:
 
     gemini_api_key: str
     gemini_model: str
+    gemini_fast_model: str
     mysql_host: str
     mysql_port: int
     mysql_user: str
@@ -32,6 +33,13 @@ class Settings:
     temp_dir: Path
     outputs_dir: Path
     fonts_dir: Path
+    audio_dir: Path
+    sfx_dir: Path
+    music_dir: Path
+    broll_dir: Path
+    broll_cache_dir: Path
+    broll_custom_dir: Path
+    pexels_api_key: str
     whisper_model_size: str
     ffmpeg_bin: str
     ffprobe_bin: str
@@ -60,8 +68,27 @@ def load_settings() -> Settings:
     temp_dir = data_dir / "temp"
     outputs_dir = data_dir / "outputs"
     fonts_dir = data_dir / "fonts"
+    audio_dir = data_dir / "audio"
+    sfx_dir = audio_dir / "sfx"
+    music_dir = audio_dir / "music"
+    broll_dir = data_dir / "broll"
+    broll_cache_dir = broll_dir / "cache"
+    broll_custom_dir = broll_dir / "custom"
 
-    for folder in (data_dir, hooks_dir, downloads_dir, temp_dir, outputs_dir, fonts_dir):
+    for folder in (
+        data_dir,
+        hooks_dir,
+        downloads_dir,
+        temp_dir,
+        outputs_dir,
+        fonts_dir,
+        audio_dir,
+        sfx_dir,
+        music_dir,
+        broll_dir,
+        broll_cache_dir,
+        broll_custom_dir,
+    ):
         folder.mkdir(parents=True, exist_ok=True)
 
     ffmpeg_bin = shutil.which("ffmpeg") or _resolve_existing_path(
@@ -100,6 +127,7 @@ def load_settings() -> Settings:
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash",
+        gemini_fast_model=os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite",
         mysql_host=os.getenv("MYSQL_HOST", "127.0.0.1").strip() or "127.0.0.1",
         mysql_port=int(os.getenv("MYSQL_PORT", "3306") or "3306"),
         mysql_user=os.getenv("MYSQL_USER", "root").strip() or "root",
@@ -113,6 +141,13 @@ def load_settings() -> Settings:
         temp_dir=temp_dir,
         outputs_dir=outputs_dir,
         fonts_dir=fonts_dir,
+        audio_dir=audio_dir,
+        sfx_dir=sfx_dir,
+        music_dir=music_dir,
+        broll_dir=broll_dir,
+        broll_cache_dir=broll_cache_dir,
+        broll_custom_dir=broll_custom_dir,
+        pexels_api_key=os.getenv("PEXELS_API_KEY", "").strip(),
         whisper_model_size=os.getenv("WHISPER_MODEL_SIZE", "base").strip() or "base",
         ffmpeg_bin=ffmpeg_bin,
         ffprobe_bin=ffprobe_bin,

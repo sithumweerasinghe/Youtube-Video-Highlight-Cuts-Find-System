@@ -16,12 +16,19 @@ from PIL import Image, ImageDraw
 from scenedetect import ContentDetector, detect
 
 from app.config import settings
+from app.services.audio_service import build_studio_audio_mix
+from app.services.broll_service import (
+    BrollClipPlayer,
+    composite_broll_onto_frame,
+    plan_broll_moments,
+    resolve_broll_asset,
+)
 from app.services.caption_renderer import (
     build_progress_overlay_only,
     render_caption_overlay_rgba,
     render_hook_banner_rgba,
 )
-from app.services.transcriber import build_clip_captions
+from app.services.transcriber import build_clip_captions, extract_wav_audio, get_whisper_model
 
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "9:16": (1080, 1920),
@@ -61,7 +68,7 @@ def run_auto_editor_silence_cut(input_path: Path, output_path: Path) -> Path:
         auto_editor_bin,
         str(input_path),
         "--margin",
-        "0.28sec",
+        "0.32sec",
         "--edit",
         "audio:threshold=0.025",
         "--output",
@@ -79,6 +86,128 @@ def run_auto_editor_silence_cut(input_path: Path, output_path: Path) -> Path:
         pass
 
     shutil.copy2(input_path, output_path)
+    return output_path
+
+
+def _find_rms_pause_after(wav_path: Path, nominal_duration: float, total_duration: float) -> Optional[float]:
+    """Fallback pause detector: find first quiet vocal valley after nominal_duration - 0.3s."""
+    import wave
+
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            sr = wf.getframerate()
+            raw = wf.readframes(wf.getnframes())
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        win = max(1, int(sr * 0.05))  # 50ms chunks
+        n_chunks = len(samples) // win
+        if n_chunks < 10:
+            return None
+        rms = np.sqrt(np.mean(samples[: n_chunks * win].reshape(n_chunks, win) ** 2, axis=1))
+        med = float(np.median(rms[rms > 0.005])) if np.any(rms > 0.005) else float(np.mean(rms))
+        thresh = max(0.008, med * 0.28)
+        start_chunk = max(0, int((nominal_duration - 0.3) / 0.05))
+        quiet_run = 0
+        for c_idx in range(start_chunk, n_chunks):
+            if rms[c_idx] <= thresh:
+                quiet_run += 1
+                if quiet_run >= 4:  # >= 200ms pause
+                    return min(total_duration, (c_idx - 2) * 0.05 + 0.25)
+            else:
+                quiet_run = 0
+    except Exception:
+        return None
+    return None
+
+
+def snap_clip_to_complete_sentence_end(
+    raw_clip_path: Path,
+    nominal_duration: float,
+    output_path: Path,
+) -> Path:
+    """
+    Prevent clips from cutting off mid-sentence: inspect the trailing audio around
+    `nominal_duration` (+5s safety tail) and trim right after the speaker completes
+    their final sentence or reaches a natural speech pause.
+    """
+    info = probe_video_info(raw_clip_path)
+    total_dur = float(info["duration"] or 0.0)
+    if total_dur <= nominal_duration + 0.35 or nominal_duration < 4.0:
+        shutil.copy2(raw_clip_path, output_path)
+        return output_path
+
+    snapped_end = nominal_duration
+    tail_wav = settings.temp_dir / f"{raw_clip_path.stem}_tail16k.wav"
+    try:
+        extract_wav_audio(raw_clip_path, tail_wav, normalize=True)
+        chosen: Optional[float] = None
+
+        try:
+            model = get_whisper_model()
+            segs, _ = model.transcribe(
+                str(tail_wav),
+                word_timestamps=True,
+                vad_filter=False,
+                condition_on_previous_text=True,
+            )
+            words: list[tuple[float, float, str]] = []
+            for seg in segs:
+                seg_words = getattr(seg, "words", None) or []
+                for w in seg_words:
+                    wt = (w.word or "").strip()
+                    if wt:
+                        words.append((float(w.start), float(w.end), wt))
+
+            if words:
+                # 1. Prefer explicit sentence-ending punctuation near/after nominal_duration
+                for ws, we, wt in words:
+                    if we >= nominal_duration - 1.0 and wt.rstrip("\"'”’").endswith((".", "?", "!", "।")):
+                        chosen = min(total_dur, we + 0.32)
+                        break
+                # 2. Else find first natural pause gap (>= 0.26s) after nominal_duration - 0.5s
+                if chosen is None:
+                    for i in range(len(words) - 1):
+                        cur_end = words[i][1]
+                        nxt_start = words[i + 1][0]
+                        if cur_end >= nominal_duration - 0.5 and (nxt_start - cur_end) >= 0.26:
+                            chosen = min(total_dur, cur_end + 0.28)
+                            break
+                # 3. Else if the speaker finished talking before the tail ended
+                if chosen is None and words[-1][1] < total_dur - 0.35 and words[-1][1] >= nominal_duration - 1.5:
+                    chosen = min(total_dur, words[-1][1] + 0.30)
+        except Exception:
+            chosen = None
+
+        if chosen is None:
+            chosen = _find_rms_pause_after(tail_wav, nominal_duration, total_dur)
+
+        if chosen is not None:
+            snapped_end = max(max(4.0, nominal_duration - 1.5), min(total_dur, chosen))
+    finally:
+        tail_wav.unlink(missing_ok=True)
+
+    cmd = [
+        settings.ffmpeg_bin,
+        "-y",
+        "-nostats",
+        "-loglevel",
+        "error",
+        "-i",
+        str(raw_clip_path),
+        "-t",
+        f"{snapped_end:.3f}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        str(output_path),
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return output_path
 
 
@@ -458,6 +587,8 @@ def _frame_to_aspect(
     crop_mode: str,
     center_x: float,
     zoom_factor: float = 1.0,
+    vertical_offset_ratio: float = 0.0,
+    polish: bool = True,
 ) -> np.ndarray:
     """
     Convert a BGR frame into target aspect ratio:
@@ -478,28 +609,49 @@ def _frame_to_aspect(
         fg_w = min(max_fg_w, max(4, int(round(src_w * fg_scale))))
         fg_h = min(max_fg_h, max(4, int(round(src_h * fg_scale))))
         fg = cv2.resize(frame_bgr, (fg_w, fg_h), interpolation=cv2.INTER_LANCZOS4)
+        if polish:
+            soft = cv2.GaussianBlur(fg, (0, 0), 1.3)
+            fg = cv2.addWeighted(fg, 1.12, soft, -0.12, 0)
 
-        # Center slightly above mid-screen so Hook Banner sits above and Captions sit below
+        # Center slightly above mid-screen, gliding smoothly downward during floating PiP B-roll
         fx0 = (target_w - fg_w) // 2
-        fy0 = max(int(target_h * 0.19), (target_h - fg_h) // 2 - int(target_h * 0.03))
-        fy0 = min(target_h - fg_h - 10, fy0)
+        base_fy0 = max(int(target_h * 0.19), (target_h - fg_h) // 2 - int(target_h * 0.03))
+        fy0 = base_fy0 + int(round(target_h * vertical_offset_ratio))
+        fy0 = max(int(target_h * 0.06), min(target_h - fg_h - int(target_h * 0.14), fy0))
 
-        # Subtle soft shadow around the floating video frame
-        pad = 14
+        radius = min(28, fg_w // 12, fg_h // 12)
+        mask = _rounded_card_mask(fg_w, fg_h, radius)
+
+        # Feathered Gaussian rounded drop shadow behind speaker card
+        pad = 20
         sx0 = max(0, fx0 - pad)
         sy0 = max(0, fy0 - pad)
         sx1 = min(target_w, fx0 + fg_w + pad)
         sy1 = min(target_h, fy0 + fg_h + pad)
-        bg[sy0:sy1, sx0:sx1] = (bg[sy0:sy1, sx0:sx1].astype(np.float32) * 0.55).astype(np.uint8)
+        sh_h, sh_w = sy1 - sy0, sx1 - sx0
+        if sh_h > 0 and sh_w > 0:
+            sh_canvas = np.zeros((sh_h, sh_w, 1), dtype=np.float32)
+            ox = fx0 - sx0
+            oy = (fy0 - sy0) + 6
+            ey = min(sh_h, oy + fg_h)
+            ex = min(sh_w, ox + fg_w)
+            if ey > oy and ex > ox:
+                sh_canvas[oy:ey, ox:ex] = mask[: ey - oy, : ex - ox]
+            sh_blur = cv2.GaussianBlur(sh_canvas[:, :, 0], (31, 31), 9.0)[:, :, None] * 0.50
+            bg[sy0:sy1, sx0:sx1] = np.clip(bg[sy0:sy1, sx0:sx1].astype(np.float32) * (1.0 - sh_blur), 0, 255).astype(np.uint8)
 
-        radius = min(28, fg_w // 12, fg_h // 12)
-        mask = _rounded_card_mask(fg_w, fg_h, radius)
         roi = bg[fy0 : fy0 + fg_h, fx0 : fx0 + fg_w].astype(np.float32)
         blended = roi * (1.0 - mask) + fg.astype(np.float32) * mask
         bg[fy0 : fy0 + fg_h, fx0 : fx0 + fg_w] = np.clip(blended, 0, 255).astype(np.uint8)
 
-        # Crisp subtle studio border around card
-        cv2.rectangle(bg, (fx0, fy0), (fx0 + fg_w - 1, fy0 + fg_h - 1), (95, 115, 150), 1, cv2.LINE_AA)
+        # Crisp rounded edge highlight matching the exact card corner radius
+        border_img = Image.new("RGBA", (fg_w, fg_h), (0, 0, 0, 0))
+        bdraw = ImageDraw.Draw(border_img)
+        bdraw.rounded_rectangle([(0, 0), (fg_w - 1, fg_h - 1)], radius=radius, outline=(145, 175, 220, 175), width=2)
+        bg[fy0 : fy0 + fg_h, fx0 : fx0 + fg_w] = _alpha_composite_rgba_onto_bgr(
+            bg[fy0 : fy0 + fg_h, fx0 : fx0 + fg_w],
+            np.array(border_img),
+        )
         return bg
 
     if crop_mode in ("blur_fit", "cinema_fit"):
@@ -523,7 +675,11 @@ def _frame_to_aspect(
     x0 = int(round(cx_scaled - target_w / 2.0))
     x0 = max(0, min(scaled_w - target_w, x0))
     y0 = max(0, (scaled_h - target_h) // 2)
-    return resized[y0 : y0 + target_h, x0 : x0 + target_w]
+    cropped = resized[y0 : y0 + target_h, x0 : x0 + target_w]
+    if polish:
+        soft = cv2.GaussianBlur(cropped, (0, 0), 1.3)
+        cropped = cv2.addWeighted(cropped, 1.10, soft, -0.10, 0)
+    return cropped
 
 
 def _alpha_composite_rgba_onto_bgr(frame_bgr: np.ndarray, overlay_rgba: np.ndarray) -> np.ndarray:
@@ -567,23 +723,25 @@ def _compute_smooth_transition_effects(
 ) -> tuple[float, float]:
     """
     Compute (zoom_factor, brightness_multiplier) with cosine easing for silky-smooth
-    intro, scene transitions, and outro fades.
+    intro, documentary micro-push, scene transitions, and outro fades.
     """
     zoom = 1.0
     brightness = 1.0
 
     if transitions:
-        intro_dur = min(0.40, duration * 0.15)
-        outro_dur = min(0.35, duration * 0.15)
+        # Gentle continuous documentary breathing push-in/out so speaker stays dynamic
+        zoom = 1.0 + 0.014 * (0.5 - 0.5 * math.cos(2.0 * math.pi * (t / 7.5)))
+        intro_dur = min(0.42, duration * 0.15)
+        outro_dur = min(0.38, duration * 0.15)
         if t < intro_dur and intro_dur > 0:
             p = t / intro_dur
             eased = 0.5 * (1.0 - math.cos(math.pi * p))
-            brightness *= 0.2 + 0.8 * eased
-            zoom = max(zoom, 1.0 + 0.035 * (1.0 - eased))
+            brightness *= 0.18 + 0.82 * eased
+            zoom = max(zoom, 1.0 + 0.055 * (1.0 - eased))
         elif duration - t < outro_dur and outro_dur > 0:
             p = max(0.0, (duration - t) / outro_dur)
             eased = 0.5 * (1.0 - math.cos(math.pi * p))
-            brightness *= 0.25 + 0.75 * eased
+            brightness *= 0.22 + 0.78 * eased
 
     if scene_detect and scene_times:
         for st in scene_times:
@@ -593,7 +751,7 @@ def _compute_smooth_transition_effects(
             if 0.0 <= dt <= 0.55:
                 # Smooth cosine pulse & gentle zoom settle across scene cut
                 pulse = math.sin(math.pi * (dt / 0.55))
-                zoom = max(zoom, 1.0 + 0.028 * pulse)
+                zoom = max(zoom, 1.0 + 0.032 * pulse)
                 if transitions and dt <= 0.18:
                     brightness *= 0.84 + 0.16 * (dt / 0.18)
                 break
@@ -620,23 +778,49 @@ def edit_and_export_clip(
     transitions: bool = True,
     auto_cut_silence: bool = True,
     scene_detect: bool = True,
+    smart_end_snap: bool = True,
+    voice_enhance: bool = False,
+    bg_music: str = "none",
+    bg_music_volume: float = 0.12,
+    sfx_enabled: bool = False,
+    sfx_intro_whoosh: bool = False,
+    sfx_transition_whoosh: bool = False,
+    sfx_caption_pop: bool = False,
+    sfx_hook_chime: bool = False,
+    sfx_volume: float = 0.28,
+    auto_broll: bool = True,
+    broll_style: str = "smart_mix",
+    broll_moments: Optional[list[dict[str, Any]]] = None,
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> dict[str, Any]:
     """
     Full studio editing pipeline:
-    1. Optional silence trimming via `auto-editor`
-    2. Scene cut detection via `PySceneDetect`
-    3. Full-clip speech/transcript alignment via `faster-whisper` + YouTube transcript + Gemini
-    4. `cinema_fit` (uncropped rounded card over blur) or gimbal-smooth `smart_face` tracking via `OpenCV`
-    5. Animated Sinhala/English bounce captions, smooth transitions, and Hook Banner via `Pillow` + `libraqm`
-    6. High-quality H.264/AAC encoding with audio loudness normalization & smooth audio fades via `FFmpeg`
+    1. Smart complete-sentence end snapping (prevents mid-word / mid-sentence cutoffs)
+    2. Optional silence trimming via `auto-editor`
+    3. Scene cut detection via `PySceneDetect`
+    4. Full-clip speech/transcript alignment via `faster-whisper` + YouTube transcript + Gemini
+    5. `cinema_fit` (uncropped rounded card over blur) or multi-speaker active `smart_face` tracking
+    6. Animated Sinhala/English bounce captions, smooth transitions & SFX + purified podcast audio
     """
     work_clip = raw_clip_path
+    snapped_clip: Optional[Path] = None
+    ae_clip: Optional[Path] = None
+
+    raw_info = probe_video_info(raw_clip_path)
+    hook_start = int(hook_data.get("start_seconds") or 0)
+    hook_end = int(hook_data.get("end_seconds") or 0)
+    nominal_dur = float(max(0, hook_end - hook_start)) if hook_end > hook_start else float(raw_info["duration"])
+    if smart_end_snap and raw_info["duration"] > nominal_dur + 0.45 and nominal_dur >= 4.0:
+        if progress_cb:
+            progress_cb(25, "Aligning clip ending to complete sentence boundary...")
+        snapped_clip = settings.temp_dir / f"{raw_clip_path.stem}_snapped.mp4"
+        work_clip = snap_clip_to_complete_sentence_end(raw_clip_path, nominal_dur, snapped_clip)
+
     if auto_cut_silence:
         if progress_cb:
             progress_cb(35, "Tightening silences with auto-editor...")
-        ae_out = settings.temp_dir / f"{raw_clip_path.stem}_autocut.mp4"
-        work_clip = run_auto_editor_silence_cut(raw_clip_path, ae_out)
+        ae_clip = settings.temp_dir / f"{raw_clip_path.stem}_autocut.mp4"
+        work_clip = run_auto_editor_silence_cut(work_clip, ae_clip)
 
     info = probe_video_info(work_clip)
     src_w, src_h = info["width"], info["height"]
@@ -680,8 +864,68 @@ def edit_and_export_clip(
 
     dissolve_points = sorted(set(speaker_switches + [st for st in scene_times if st >= 0.5])) if transitions else []
 
+    # Plan & resolve context-aware visual B-roll cutaways (e.g. Sri Lanka visual when talking about Sri Lanka)
+    broll_players: list[dict[str, Any]] = []
+    broll_sfx_times: list[float] = []
+    if auto_broll and duration >= 5.0:
+        if progress_cb:
+            progress_cb(58, "Planning & fetching context-aware visual B-roll cutaways...")
+        planned = broll_moments if (broll_moments and len(broll_moments) > 0) else plan_broll_moments(
+            cues=cues,
+            clip_duration=duration,
+            hook_en=hook_data.get("hook_en", ""),
+            hook_si=hook_data.get("hook_si", ""),
+            max_moments=5,
+        )
+        used_broll_urls: set[str] = set()
+        for idx, m in enumerate(planned):
+            st = float(m.get("start") or 0.0)
+            en = min(duration - 0.25, float(m.get("end") or st + 2.8))
+            if en - st < 1.2:
+                continue
+            asset = resolve_broll_asset(m, used_urls=used_broll_urls)
+            player = BrollClipPlayer(asset, broll_idx=idx)
+            # Line-by-line seamless full-screen cutaways by default (no pop-up box over speaker)
+            layout_mode = "full_cutaway" if broll_style in ("smart_mix", "full_cutaway") else broll_style
+            broll_players.append(
+                {
+                    "start": st,
+                    "end": en,
+                    "layout": layout_mode,
+                    "player": player,
+                }
+            )
+            broll_sfx_times.append(st)
+
     if progress_cb:
-        progress_cb(72, "Rendering transitions, Sinhala bounce captions & studio framing...")
+        if not voice_enhance and bg_music == "none" and not sfx_enabled:
+            progress_cb(68, "Preparing original clean video audio track...")
+        else:
+            progress_cb(68, "Mixing custom audio & optional effects...")
+
+    mixed_audio_wav = settings.temp_dir / f"{output_clip_path.stem}_mix.wav"
+    cue_starts = [float(c["start"]) for c in cues]
+    all_sfx_transitions = sorted(set(dissolve_points + broll_sfx_times))
+    build_studio_audio_mix(
+        work_clip,
+        mixed_audio_wav,
+        duration=duration,
+        voice_enhance=voice_enhance,
+        transitions=transitions,
+        bg_music=bg_music,
+        bg_music_volume=bg_music_volume,
+        sfx_enabled=sfx_enabled,
+        sfx_intro_whoosh=sfx_intro_whoosh,
+        sfx_transition_whoosh=sfx_transition_whoosh,
+        sfx_caption_pop=sfx_caption_pop,
+        sfx_hook_chime=sfx_hook_chime,
+        sfx_volume=sfx_volume,
+        cue_start_times=cue_starts,
+        transition_times=all_sfx_transitions,
+    )
+
+    if progress_cb:
+        progress_cb(72, "Rendering transitions, AI B-roll & Sinhala bounce captions...")
 
     hook_banner_duration = min(4.8, duration * 0.55)
     static_banner_rgba = np.array(
@@ -702,11 +946,6 @@ def edit_and_export_clip(
 
     overlay_cache: dict[tuple[int, int, int, int], np.ndarray] = {}
 
-    af_chain = "loudnorm=I=-14:TP=-1.5:LRA=11"
-    if transitions and duration > 1.2:
-        fade_out_start = max(0.3, duration - 0.32)
-        af_chain += f",afade=t=in:st=0:d=0.22,afade=t=out:st={fade_out_start:.2f}:d=0.30"
-
     encode_cmd = [
         settings.ffmpeg_bin,
         "-y",
@@ -726,11 +965,11 @@ def edit_and_export_clip(
         "-i",
         "-",
         "-i",
-        str(work_clip),
+        str(mixed_audio_wav),
         "-map",
         "0:v:0",
         "-map",
-        "1:a:0?",
+        "1:a:0",
         "-c:v",
         "libx264",
         "-preset",
@@ -743,8 +982,6 @@ def edit_and_export_clip(
         "aac",
         "-b:a",
         "192k",
-        "-af",
-        af_chain,
         "-shortest",
         "-movflags",
         "+faststart",
@@ -784,6 +1021,21 @@ def edit_and_export_clip(
                 scene_detect=scene_detect or bool(speaker_switches),
             )
 
+            # Smoothly glide Cinema Fit speaker frame down when a top PiP B-roll card enters so there is zero face overlap
+            v_shift_ratio = 0.0
+            for bp in broll_players:
+                if bp["layout"] == "pip_card" and (bp["start"] - 0.15) <= t <= (bp["end"] + 0.15):
+                    st_b, en_b = bp["start"], bp["end"]
+                    if t < st_b + 0.30:
+                        p_b = max(0.0, min(1.0, (t - (st_b - 0.15)) / 0.45))
+                    elif t > en_b - 0.25:
+                        p_b = max(0.0, min(1.0, ((en_b + 0.15) - t) / 0.40))
+                    else:
+                        p_b = 1.0
+                    eased_b = 0.5 * (1.0 - math.cos(math.pi * p_b))
+                    v_shift_ratio = 0.095 * eased_b
+                    break
+
             composed = _frame_to_aspect(
                 frame_bgr,
                 target_w,
@@ -791,6 +1043,8 @@ def edit_and_export_clip(
                 crop_mode=crop_mode,
                 center_x=cx,
                 zoom_factor=zoom_factor,
+                vertical_offset_ratio=v_shift_ratio,
+                polish=transitions,
             )
 
             # Smooth cross-dissolve transition when switching speakers or across scene cuts
@@ -806,7 +1060,11 @@ def edit_and_export_clip(
                     dt_d = t - dissolve_start_t
                     if 0.0 <= dt_d < dissolve_dur:
                         alpha = 0.5 * (1.0 - math.cos(math.pi * (dt_d / dissolve_dur)))
-                        composed = cv2.addWeighted(dissolve_snapshot, 1.0 - alpha, composed, alpha, 0)
+                        blended = cv2.addWeighted(dissolve_snapshot, 1.0 - alpha, composed, alpha, 0)
+                        mid_blur = math.sin(math.pi * alpha) * 4.0
+                        if mid_blur >= 0.8:
+                            blended = cv2.GaussianBlur(blended, (0, 0), mid_blur)
+                        composed = blended
                     else:
                         dissolve_snapshot = None
 
@@ -814,6 +1072,21 @@ def edit_and_export_clip(
 
             if brightness < 0.995:
                 composed = np.clip(composed.astype(np.float32) * brightness, 0, 255).astype(np.uint8)
+
+            # Animated AI B-Roll / Google Flow Cutaway (when speaker talks about a topic like Sri Lanka)
+            for bp in broll_players:
+                if bp["start"] <= t <= bp["end"]:
+                    composed = composite_broll_onto_frame(
+                        composed,
+                        bp["player"],
+                        t=t,
+                        start=bp["start"],
+                        end=bp["end"],
+                        layout_mode=bp["layout"],
+                        rounded_mask_fn=_rounded_card_mask,
+                        alpha_comp_fn=_alpha_composite_rgba_onto_bgr,
+                    )
+                    break
 
             # Hook Banner with bounce entrance and smooth fade-out exit
             if show_hook_banner and t <= hook_banner_duration:
@@ -901,14 +1174,22 @@ def edit_and_export_clip(
             frame_idx += 1
     finally:
         cap.release()
+        for bp in broll_players:
+            try:
+                bp["player"].close()
+            except Exception:
+                pass
         if proc.stdin:
             proc.stdin.close()
         retcode = proc.wait()
         err_fh.close()
         stderr_out = ffmpeg_err_log.read_text(encoding="utf-8", errors="replace") if ffmpeg_err_log.exists() else ""
         ffmpeg_err_log.unlink(missing_ok=True)
-        if work_clip != raw_clip_path and work_clip.exists():
-            work_clip.unlink(missing_ok=True)
+        mixed_audio_wav.unlink(missing_ok=True)
+        if ae_clip and ae_clip.exists():
+            ae_clip.unlink(missing_ok=True)
+        if snapped_clip and snapped_clip.exists():
+            snapped_clip.unlink(missing_ok=True)
         if retcode != 0:
             raise RuntimeError(f"FFmpeg render failed (code {retcode}): {stderr_out[-800:]}")
 

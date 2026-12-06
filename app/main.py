@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,13 +18,22 @@ from pydantic import BaseModel, Field
 
 from app import database as db
 from app.config import settings
-from app.models import AnalyzeVideoRequest, PreviewFrameRequest, RenderClipsRequest, UpdateHookRequest
+from app.models import (
+    AnalyzeVideoRequest,
+    PlanBrollRequest,
+    PreviewFrameRequest,
+    RenderClipsRequest,
+    UpdateHookRequest,
+)
+from app.services.audio_service import ensure_audio_assets, list_available_audio_library, resolve_bg_music_path
+from app.services.broll_service import plan_broll_moments
 from app.services.caption_renderer import is_raqm_enabled
 from app.services.pipeline import (
     analyze_youtube_video_pipeline,
     merge_clips_highlight_reel,
     render_selected_clips_pipeline,
 )
+from app.services.transcriber import slice_transcript_to_cues
 from app.services.video_editor import generate_live_preview_png
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -350,3 +359,93 @@ def download_output_file(filename: str) -> FileResponse:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Output file not found")
     return FileResponse(path=str(path), media_type="video/mp4", filename=safe_name)
+
+
+@app.get("/api/audio/library")
+def get_audio_library() -> dict[str, Any]:
+    return list_available_audio_library()
+
+
+@app.post("/api/audio/upload-music")
+async def upload_bg_music(file: UploadFile = File(...)) -> dict[str, Any]:
+    raw_name = Path(file.filename or "custom_bg.mp3").name
+    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in raw_name)
+    if Path(safe_name).suffix.lower() not in {".mp3", ".wav", ".m4a", ".aac", ".ogg"}:
+        raise HTTPException(status_code=400, detail="Unsupported audio format. Use MP3, WAV, M4A, AAC, or OGG.")
+    uploads_dir = settings.audio_dir / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    dest = uploads_dir / safe_name
+    content = await file.read()
+    if len(content) > 40 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Audio file too large (max 40 MB).")
+    dest.write_bytes(content)
+    return {"id": safe_name, "label": f"Uploaded: {safe_name}"}
+
+
+@app.get("/api/audio/preview/{kind}/{item_id}")
+def preview_audio_asset(kind: str, item_id: str) -> FileResponse:
+    assets = ensure_audio_assets()
+    safe_id = Path(item_id).name
+    if kind == "sfx":
+        path = assets.get(safe_id)
+        if not path or not path.exists():
+            raise HTTPException(status_code=404, detail="SFX not found")
+        return FileResponse(path=str(path), media_type="audio/wav")
+    if kind == "music":
+        path = resolve_bg_music_path(safe_id)
+        if not path or not path.exists():
+            raise HTTPException(status_code=404, detail="Music track not found")
+        return FileResponse(path=str(path))
+    raise HTTPException(status_code=400, detail="Invalid audio preview kind")
+
+
+@app.post("/api/broll/plan")
+def plan_broll_endpoint(req: PlanBrollRequest) -> dict[str, Any]:
+    """Use Gemini to plan context-aware AI B-roll cutaways & Google Flow prompts for a hook."""
+    video = db.get_video(req.video_id)
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+    hook = next((h for h in video.get("hooks", []) if int(h["id"]) == int(req.hook_id)), None)
+    if not hook:
+        raise HTTPException(status_code=404, detail="Hook not found")
+
+    dur = float(max(5, int(hook.get("duration_seconds") or 15)))
+    cues = slice_transcript_to_cues(
+        video.get("transcript_text") or "",
+        int(hook.get("start_seconds") or 0),
+        int(hook.get("end_seconds") or 0),
+        dur,
+    )
+    if not cues:
+        cues = [
+            {
+                "start": 0.5,
+                "end": dur - 0.5,
+                "primary_text": hook.get("summary_si") or hook.get("hook_si") or "",
+                "secondary_text": hook.get("summary_en") or hook.get("hook_en") or "",
+            }
+        ]
+    moments = plan_broll_moments(
+        cues=cues,
+        clip_duration=dur,
+        hook_en=hook.get("hook_en", ""),
+        hook_si=hook.get("hook_si", ""),
+        max_moments=req.max_moments,
+    )
+    return {"video_id": req.video_id, "hook_id": req.hook_id, "broll_moments": moments}
+
+
+@app.post("/api/broll/upload")
+async def upload_broll_media(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload a Google Flow .mp4 video or custom image to attach to a B-roll cutaway moment."""
+    raw_name = Path(file.filename or "flow_broll.mp4").name
+    safe_name = f"{uuid.uuid4().hex[:6]}_" + "".join(c if c.isalnum() or c in "._-" else "_" for c in raw_name)
+    ext = Path(safe_name).suffix.lower()
+    if ext not in {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(status_code=400, detail="Unsupported format. Upload MP4/MOV/WebM or JPG/PNG/WebP.")
+    dest = settings.broll_custom_dir / safe_name
+    content = await file.read()
+    if len(content) > 80 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large (max 80 MB).")
+    dest.write_bytes(content)
+    return {"filename": safe_name, "is_video": ext in {".mp4", ".mov", ".webm", ".mkv"}}

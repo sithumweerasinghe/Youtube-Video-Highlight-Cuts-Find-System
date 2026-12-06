@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "start": 5.41,
+    "end": 8.51,
+    "topic_en": "Term Test",
+    "topic_si": "වාර විභාගය",
+    "search_query": "school term test exam paper",
+    "wiki_entity": "Examination",
+    "reference_type": "scene",
+    "flow_prompt": "A close-up photorealistic shot of a student writing answers on a school exam paper during a term test, bright classroom lighting.",
+    "layout": "full_cutaway"
+  },
+  {
+    "id": 2,
+    "start": 11.01,
+    "end": 14.19,
+    "topic_en": "December Calendar",
+    "topic_si": "දෙසැම්බර් දින දර්ශනය",
+    "search_query": "December calendar month planner",
+    "wiki_entity": "Calendar",
+    "reference_type": "scene",
+    "flow_prompt": "A close-up photorealistic shot of a desk calendar showing the transition from December to January, soft focus background.",
+    "layout": "full_cutaway"
+  },
+  {
+    "id": 3,
+    "start": 16.44,
+    "end": 18.63,
+    "topic_en": "Boolean Logic",
+    "topic_si": "බූලීය නීති",
+    "search_query": "Boolean logic math equations computer science",
+    "wiki_entity": "Boolean algebra",
+    "reference_type": "scene",
+    "flow_prompt": "A photorealistic shot of a whiteboard filled with Boolean logic equations, truth tables, and computer science diagrams.",
+    "layout": "full_cutaway"
+  }
+]

@@ -267,10 +267,12 @@
         <!-- Right Column: Categorized Clean Editor Controls -->
         <div class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 space-y-5">
           <!-- Sub-Tabs -->
-          <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-slate-800 text-xs">
-            <button type="button" data-subtab="framing" class="studio-subtab active">Framing &amp; Ratio</button>
-            <button type="button" data-subtab="captions" class="studio-subtab">Captions &amp; Size</button>
-            <button type="button" data-subtab="effects" class="studio-subtab">Effects &amp; Auto-Cut</button>
+          <div class="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-950/90 border border-slate-800 text-[10px] sm:text-xs">
+            <button type="button" data-subtab="framing" class="studio-subtab active">Framing</button>
+            <button type="button" data-subtab="captions" class="studio-subtab">Captions</button>
+            <button type="button" data-subtab="broll" class="studio-subtab">B-Roll / Flow</button>
+            <button type="button" data-subtab="audio" class="studio-subtab">Audio</button>
+            <button type="button" data-subtab="effects" class="studio-subtab">Effects</button>
           </div>
 
           <!-- Sub-Tab 1: Framing & Ratio -->
@@ -425,12 +427,167 @@
             </label>
           </div>
 
-          <!-- Sub-Tab 3: Effects & Auto-Cut -->
+          <!-- Sub-Tab 3: AI Visual B-Roll & Google Flow Integration -->
+          <div id="subtabBroll" class="hidden space-y-4 text-xs">
+            <label class="switch-row border-amber-500/30 bg-amber-500/5">
+              <div>
+                <p class="font-semibold text-amber-200">Auto AI Visual B-Roll Cutaways</p>
+                <p class="text-[11px] text-slate-400">Shows visual cutaways (e.g. Sri Lanka scenery) when spoken about</p>
+              </div>
+              <input id="toggleAutoBroll" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
+            </label>
+
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-slate-300">B-Roll Cutaway Animation Layout</label>
+              <div class="grid grid-cols-2 gap-2" id="brollStyleGroup">
+                <button type="button" data-broll="smart_mix" class="broll-btn style-btn active">
+                  <span class="text-xs font-bold text-amber-300">Line-by-Line Full Mix</span>
+                  <span class="text-[10px] text-slate-400">Smooth Full Transitions • No Pop-Ups</span>
+                </button>
+                <button type="button" data-broll="full_cutaway" class="broll-btn style-btn">
+                  <span class="text-xs font-bold text-purple-300">Classic Cross Dissolve</span>
+                  <span class="text-[10px] text-slate-400">Clean Full-Screen Cutaways</span>
+                </button>
+                <button type="button" data-broll="split_screen" class="broll-btn style-btn">
+                  <span class="text-xs font-bold text-emerald-300">Top/Bottom Split</span>
+                  <span class="text-[10px] text-slate-400">Optional Split Frame</span>
+                </button>
+                <button type="button" data-broll="pip_card" class="broll-btn style-btn">
+                  <span class="text-xs font-bold text-sky-300">Floating Pop Card</span>
+                  <span class="text-[10px] text-slate-400">Optional Small Box Overlay</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-slate-200">Google Flow / AI B-Roll Cue Planner</p>
+                  <p class="text-[11px] text-slate-400">Auto-plans visual cutaways or attach custom Google Flow MP4s</p>
+                </div>
+                <button id="planBrollBtn" type="button"
+                  class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold transition">
+                  Plan Moments
+                </button>
+              </div>
+
+              <div id="brollMomentsList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                <p class="text-[11px] text-slate-500">
+                  Works free automatically using Wikimedia Commons / Pexels stock visuals (no Google Flow required), or click <strong>Plan Moments</strong> to customize or attach your own clips.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Tab 4: Optional Custom Audio (Disabled by default, never suggests built-in tracks) -->
+          <div id="subtabAudio" class="hidden space-y-4 text-xs">
+            <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-semibold text-slate-200">Custom Background Audio (Disabled by Default)</span>
+                  <p class="text-[11px] text-slate-400">No suggested audio added. Upload only your own custom MP3/WAV if needed.</p>
+                </div>
+                <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-300 border border-slate-700 transition">
+                  + Add Custom Audio
+                  <input id="uploadMusicInput" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg" class="hidden" />
+                </label>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <select id="bgMusicSelect" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white">
+                  <option value="none" selected>Disabled (Keep Original Video Audio)</option>
+                </select>
+                <button id="previewMusicBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition">
+                  ▶ Test
+                </button>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>Custom Audio Volume</span>
+                  <span id="bgMusicVolVal" class="font-mono text-amber-300">12%</span>
+                </div>
+                <input id="bgMusicVolRange" type="range" min="0" max="0.45" step="0.02" value="0.12"
+                  class="w-full accent-amber-400 cursor-pointer" />
+              </div>
+            </div>
+
+            <label class="switch-row">
+              <div>
+                <p class="font-semibold text-slate-200">Podcast Voice Purification (Audio Pure)</p>
+                <p class="text-[11px] text-slate-400">Disabled by default — keeps original source voice untouched unless turned on</p>
+              </div>
+              <input id="toggleVoiceEnhance" type="checkbox" class="w-4 h-4 accent-sky-400" />
+            </label>
+
+            <!-- Optional Sound Effects (Disabled by Default) -->
+            <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="font-semibold text-slate-200">Sound Effects (Disabled by Default)</p>
+                  <p class="text-[11px] text-slate-400">Off by default so no extra SFX are inserted automatically</p>
+                </div>
+                <input id="toggleSfxMaster" type="checkbox" class="w-4 h-4 accent-emerald-400" />
+              </div>
+
+              <div id="sfxControlsGrid" class="hidden space-y-3 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input id="toggleSfxIntro" type="checkbox" class="w-3.5 h-3.5 accent-amber-400" />
+                      <span>Intro Whoosh</span>
+                    </label>
+                    <button type="button" data-sfx="intro_whoosh" class="preview-sfx-btn text-[11px] text-sky-300 hover:text-white">▶</button>
+                  </div>
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input id="toggleSfxTransition" type="checkbox" class="w-3.5 h-3.5 accent-amber-400" />
+                      <span>Transition Swish</span>
+                    </label>
+                    <button type="button" data-sfx="transition_whoosh" class="preview-sfx-btn text-[11px] text-sky-300 hover:text-white">▶</button>
+                  </div>
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input id="toggleSfxPop" type="checkbox" class="w-3.5 h-3.5 accent-amber-400" />
+                      <span>Caption Bounce Pop</span>
+                    </label>
+                    <button type="button" data-sfx="bounce_pop" class="preview-sfx-btn text-[11px] text-sky-300 hover:text-white">▶</button>
+                  </div>
+                  <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input id="toggleSfxChime" type="checkbox" class="w-3.5 h-3.5 accent-amber-400" />
+                      <span>Hook Reveal Chime</span>
+                    </label>
+                    <button type="button" data-sfx="hook_chime" class="preview-sfx-btn text-[11px] text-sky-300 hover:text-white">▶</button>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>SFX Volume</span>
+                    <span id="sfxVolVal" class="font-mono text-emerald-300">28%</span>
+                  </div>
+                  <input id="sfxVolRange" type="range" min="0" max="1.0" step="0.04" value="0.28"
+                    class="w-full accent-emerald-400 cursor-pointer" />
+                </div>
+              </div>
+              <audio id="studioAudioPreviewPlayer" class="hidden"></audio>
+            </div>
+          </div>
+
+          <!-- Sub-Tab 4: Effects & Timing -->
           <div id="subtabEffects" class="hidden space-y-2.5 text-xs">
+            <label class="switch-row border-amber-500/30 bg-amber-500/5">
+              <div>
+                <p class="font-semibold text-amber-200">Smart Complete-Sentence Ending</p>
+                <p class="text-[11px] text-slate-400">Extends clip cleanly past the final spoken word so endings never cut off</p>
+              </div>
+              <input id="toggleSmartEndSnap" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
+            </label>
             <label class="switch-row">
               <div>
                 <p class="font-semibold text-slate-200">Smooth Transitions</p>
-                <p class="text-[11px] text-slate-400">Cosine fade-in/out, audio fades &amp; scene cut smoothness</p>
+                <p class="text-[11px] text-slate-400">Cosine fade-in/out, speaker cross-dissolves &amp; audio fades</p>
               </div>
               <input id="toggleTransitions" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
             </label>
